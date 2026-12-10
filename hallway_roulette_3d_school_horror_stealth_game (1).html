@@ -1,0 +1,3490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Hallway Roulette — 3D Friendly-Horror School Stealth</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    :root {
+      --panel-bg: rgba(15, 21, 33, 0.90);
+      --border-light: #64748b;
+      --accent-gold: #fbbf24;
+      --accent-blue: #38bdf8;
+      --accent-green: #10b981;
+      --accent-red: #ef4444;
+      --text-main: #f8fafc;
+      --text-muted: #cbd5e1;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: #0f172a;
+      color: var(--text-main);
+      font-family: 'VT323', monospace;
+      overflow: hidden;
+    }
+
+    #game-container {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    #three-mount {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    #three-mount canvas {
+      display: block;
+      width: 100% !important;
+      height: 100% !important;
+      image-rendering: pixelated;
+    }
+
+    /* Subtle pulse vignette */
+    #heartbeat-vignette {
+      pointer-events: none;
+      position: absolute;
+      inset: 0;
+      box-shadow: inset 0 0 60px rgba(0, 0, 0, 0.35);
+      transition: box-shadow 0.08s ease-out;
+      z-index: 10;
+    }
+
+    #flash-overlay {
+      pointer-events: none;
+      position: absolute;
+      inset: 0;
+      background: #ffffff;
+      opacity: 0;
+      transition: opacity 0.22s ease-out;
+      z-index: 25;
+    }
+
+    .pixel-font {
+      font-family: 'Press Start 2P', monospace;
+    }
+
+    .pixel-box {
+      background: var(--panel-bg);
+      border: 3px solid var(--border-light);
+      box-shadow:
+        0 0 0 3px #090d16,
+        0 14px 36px rgba(0, 0, 0, 0.65),
+        inset 0 2px 0 rgba(255, 255, 255, 0.14);
+      border-radius: 8px;
+    }
+
+    .pixel-btn {
+      font-family: 'Press Start 2P', monospace;
+      font-size: 10px;
+      padding: 10px 14px;
+      background: linear-gradient(180deg, #334155 0%, #1e293b 100%);
+      color: #f8fafc;
+      border: 2px solid #94a3b8;
+      border-radius: 6px;
+      cursor: pointer;
+      box-shadow: 0 4px 0 #0f172a, inset 0 1px 0 rgba(255,255,255,0.2);
+      transition: transform 0.07s, border-color 0.15s, background 0.15s;
+      text-transform: uppercase;
+    }
+
+    .pixel-btn:hover {
+      border-color: #ffffff;
+      background: linear-gradient(180deg, #475569 0%, #273549 100%);
+    }
+
+    .pixel-btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 #0f172a;
+    }
+
+    .pixel-btn.active-mode {
+      border-color: var(--accent-gold);
+      background: linear-gradient(180deg, #1d4ed8 0%, #1e3a8a 100%);
+      box-shadow: 0 4px 0 #0f172a, 0 0 14px rgba(251, 191, 36, 0.45);
+    }
+
+    .pixel-btn.play-btn {
+      font-size: 14px;
+      padding: 15px 30px;
+      background: linear-gradient(180deg, #10b981 0%, #047857 100%);
+      border-color: #6ee7b7;
+      box-shadow: 0 5px 0 #022c22, 0 0 22px rgba(16, 185, 129, 0.5);
+    }
+
+    .pixel-btn.play-btn:hover {
+      background: linear-gradient(180deg, #34d399 0%, #059669 100%);
+    }
+
+    .pixel-btn.quit-btn {
+      background: linear-gradient(180deg, #b91c1c 0%, #7f1d1d 100%);
+      border-color: #fca5a5;
+      box-shadow: 0 3px 0 #450a0a;
+    }
+
+    .overlay-screen {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: rgba(9, 14, 24, 0.45);
+      backdrop-filter: blur(2px);
+      z-index: 30;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* HUD LAYER */
+    #hud-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 12px;
+    }
+
+    .hud-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .hud-bottom {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .hud-card {
+      pointer-events: auto;
+      background: rgba(15, 21, 33, 0.88);
+      border: 2px solid #475569;
+      border-radius: 7px;
+      padding: 8px 12px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+    }
+
+    /* Lap Progress Checklist */
+    .lap-steps {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .lap-pill {
+      font-size: 15px;
+      padding: 2px 7px;
+      border-radius: 4px;
+      background: #1e293b;
+      border: 1px solid #475569;
+      color: #94a3b8;
+    }
+
+    .lap-pill.done {
+      background: #064e3b;
+      border-color: #34d399;
+      color: #a7f3d0;
+    }
+
+    .lap-pill.current {
+      background: #78350f;
+      border-color: #fbbf24;
+      color: #fef08a;
+    }
+
+    /* Compass Arrow */
+    #compass-box {
+      position: absolute;
+      top: 66px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(15, 21, 33, 0.86);
+      border: 2px solid #fbbf24;
+      border-radius: 999px;
+      padding: 4px 14px;
+      z-index: 21;
+      pointer-events: none;
+    }
+
+    #compass-arrow {
+      display: inline-block;
+      color: #fbbf24;
+      font-size: 20px;
+      font-weight: bold;
+      transition: transform 0.08s linear;
+    }
+
+    /* ECG Heart Monitor */
+    #ecg-container {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    #ecgCanvas {
+      background: #070b12;
+      border: 2px solid #334155;
+      border-radius: 4px;
+      image-rendering: pixelated;
+    }
+
+    /* Stamina Bar */
+    .stamina-track {
+      width: 185px;
+      height: 15px;
+      background: #0f172a;
+      border: 2px solid #64748b;
+      border-radius: 4px;
+      overflow: hidden;
+      padding: 1px;
+    }
+
+    #stamina-fill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #0ea5e9, #38bdf8);
+      transition: width 0.06s linear, background 0.2s;
+    }
+
+    #stamina-fill.exhausted {
+      background: linear-gradient(90deg, #dc2626, #f87171);
+    }
+
+    /* Center Crosshair */
+    #crosshair {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 8px;
+      height: 8px;
+      transform: translate(-50%, -50%);
+      border: 2px solid rgba(255, 255, 255, 0.65);
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 18;
+    }
+
+    /* Context Prompt */
+    #context-prompt {
+      position: absolute;
+      left: 50%;
+      bottom: 96px;
+      transform: translateX(-50%);
+      background: rgba(15, 21, 33, 0.94);
+      border: 2px solid #fbbf24;
+      color: #fef08a;
+      padding: 8px 16px;
+      border-radius: 6px;
+      font-family: 'Press Start 2P', monospace;
+      font-size: 11px;
+      box-shadow: 0 0 18px rgba(251, 191, 36, 0.4);
+      z-index: 22;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+
+    /* 2.0s Locker Progress Ring */
+    #locker-progress-wrap {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      text-align: center;
+      z-index: 23;
+      pointer-events: none;
+    }
+
+    /* Duo Partner Whisper & Staff Shout Banner */
+    #duo-whisper {
+      position: absolute;
+      top: 106px;
+      left: 14px;
+      background: rgba(15, 23, 42, 0.92);
+      border-left: 4px solid #38bdf8;
+      border-top: 2px solid #475569;
+      border-right: 2px solid #475569;
+      border-bottom: 2px solid #475569;
+      padding: 8px 12px;
+      border-radius: 6px;
+      max-width: 320px;
+      z-index: 21;
+      pointer-events: none;
+    }
+
+    #staff-shout {
+      position: absolute;
+      top: 106px;
+      right: 14px;
+      background: rgba(127, 29, 29, 0.93);
+      border: 2px solid #fca5a5;
+      padding: 8px 12px;
+      border-radius: 6px;
+      max-width: 310px;
+      z-index: 21;
+      pointer-events: none;
+    }
+
+    /* Outdoor Odd One Out Banner */
+    #roulette-banner {
+      position: absolute;
+      top: 72px;
+      left: 50%;
+      transform: translateX(-50%);
+      text-align: center;
+      z-index: 22;
+      pointer-events: auto;
+      width: min(94vw, 620px);
+    }
+
+    /* Pointer Lock Hint Pill */
+    #look-hint {
+      position: absolute;
+      bottom: 144px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid #64748b;
+      color: #f1f5f9;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 16px;
+      z-index: 21;
+      pointer-events: none;
+    }
+
+    /* Touch Controls */
+    #touch-controls {
+      display: none;
+      pointer-events: auto;
+      gap: 6px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    @media (pointer: coarse), (max-width: 860px) {
+      #touch-controls { display: flex; }
+      .desktop-hint { display: none; }
+    }
+
+    .touch-btn {
+      font-family: 'Press Start 2P', monospace;
+      font-size: 9px;
+      padding: 11px 10px;
+      background: rgba(30, 41, 59, 0.92);
+      border: 2px solid #94a3b8;
+      color: #f8fafc;
+      border-radius: 6px;
+      touch-action: manipulation;
+    }
+  </style>
+</head>
+<body>
+  <div id="game-container">
+    <div id="three-mount"></div>
+    <div id="heartbeat-vignette"></div>
+    <div id="flash-overlay"></div>
+    <div id="crosshair" class="hidden"></div>
+
+    <!-- HUD LAYER -->
+    <div id="hud-layer" class="hidden">
+      <div class="hud-top">
+        <!-- Lap Progress & Laps Completed -->
+        <div class="hud-card">
+          <div style="display:flex; align-items:center; gap:12px; margin-bottom:5px; flex-wrap:wrap;">
+            <span class="pixel-font" style="font-size:10px; color:#fbbf24;">LAPS: <span id="hud-laps-count">0</span></span>
+            <span style="color:#475569;">|</span>
+            <span id="hud-mode-badge" class="pixel-font" style="font-size:10px; color:#38bdf8;">OUTSIDE CIRCLE</span>
+            <span style="color:#475569;">|</span>
+            <span id="hud-excuse-badge" class="pixel-font" style="font-size:10px; color:#34d399;">EXCUSE: 1 LEFT</span>
+          </div>
+          <div class="lap-steps" id="lap-checklist">
+            <span class="lap-pill current" data-step="0">1. WEST WING</span>
+            <span class="lap-pill" data-step="1">2. LIBRARY</span>
+            <span class="lap-pill" data-step="2">3. MPR</span>
+            <span class="lap-pill" data-step="3">4. EAST WING</span>
+            <span class="lap-pill" data-step="4">5. EXIT DOORS</span>
+          </div>
+        </div>
+
+        <!-- Persistent Quit to Menu + SFX Toggle -->
+        <div class="hud-card" style="display:flex; align-items:center; gap:8px;">
+          <button id="mute-btn" class="pixel-btn" style="padding:8px 10px; font-size:9px;">SFX: ON</button>
+          <button id="quit-menu-btn" class="pixel-btn quit-btn" style="padding:8px 11px; font-size:9px;">QUIT TO MENU [ESC]</button>
+        </div>
+      </div>
+
+      <!-- Directional Lap Compass -->
+      <div id="compass-box" class="hidden">
+        <span id="compass-arrow">▲</span>
+        <span id="compass-label" style="font-size:18px; color:#fef08a;">NEXT: WEST WING</span>
+      </div>
+
+      <!-- Duo Partner Whisper -->
+      <div id="duo-whisper" class="hidden">
+        <div id="duo-whisper-name" class="pixel-font" style="font-size:9px; color:#38bdf8; margin-bottom:2px;">MAYA (DUO)</div>
+        <div id="duo-whisper-text" style="font-size:18px; color:#f8fafc; line-height:1.15;">"Stick together!"</div>
+      </div>
+
+      <!-- Staff Chase Shout -->
+      <div id="staff-shout" class="hidden">
+        <div id="staff-shout-name" class="pixel-font" style="font-size:9px; color:#fef08a; margin-bottom:2px;">PRINCIPAL</div>
+        <div id="staff-shout-text" style="font-size:19px; color:#ffffff; line-height:1.15;">"Hold it right there!"</div>
+      </div>
+
+      <!-- Outdoor Odd One Out Circle Banner -->
+      <div id="roulette-banner" class="pixel-box hidden" style="padding:12px 16px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:5px; flex-wrap:wrap;">
+          <span class="pixel-font" style="font-size:10px; color:#fbbf24;">SUNNY COURTYARD — ODD ONE OUT</span>
+          <div style="display:flex; gap:5px;">
+            <button class="pixel-btn hud-rule-btn active-mode" data-rule="AUTO" style="padding:4px 7px; font-size:8px;">AUTO</button>
+            <button class="pixel-btn hud-rule-btn" data-rule="SOLO" style="padding:4px 7px; font-size:8px;">SOLO</button>
+            <button class="pixel-btn hud-rule-btn" data-rule="DUOS" style="padding:4px 7px; font-size:8px;">DUOS</button>
+          </div>
+        </div>
+        <div id="roulette-rule-text" style="font-size:19px; color:#f1f5f9; margin-bottom:8px;">
+          1 vs 4 = <strong>SOLO LAP</strong> &nbsp;|&nbsp; 2 vs 3 = <strong>DUOS LAP</strong> with your matching friend!
+        </div>
+        <div style="display:flex; justify-content:center; align-items:center; gap:14px; flex-wrap:wrap;">
+          <div id="roulette-timer" class="pixel-font" style="font-size:22px; color:#fbbf24;">3.0s</div>
+          <button id="roulette-pose-btn" class="pixel-btn" style="padding:9px 14px; font-size:10px;">
+            YOUR POSE: STANDING [C]
+          </button>
+        </div>
+      </div>
+
+      <!-- 2.0s Locker Entry Progress Ring -->
+      <div id="locker-progress-wrap" class="hidden">
+        <canvas id="lockerRingCanvas" width="90" height="90"></canvas>
+        <div class="pixel-font" style="font-size:10px; color:#fbbf24; margin-top:4px; text-shadow:0 2px 4px #000;">HIDING IN LOCKER...</div>
+      </div>
+
+      <div id="look-hint" class="hidden">Drag mouse (or click for Pointer Lock / ◀ ▶ Keys) to Look Around</div>
+      <div id="context-prompt" class="hidden">[E] INTERACT</div>
+
+      <!-- BOTTOM HUD: Left = Live ECG Heart Rate, Center = Stamina Bar, Right = Controls -->
+      <div class="hud-bottom">
+        <!-- Bottom-Left Live ECG Heart Rate Monitor -->
+        <div class="hud-card" id="ecg-container">
+          <canvas id="ecgCanvas" width="124" height="42"></canvas>
+          <div>
+            <div style="display:flex; align-items:center; gap:6px;">
+              <span id="heart-icon" style="color:#10b981; font-size:20px; display:inline-block;">♥</span>
+              <span id="bpm-value" class="pixel-font" style="font-size:12px; color:#34d399;">78 BPM</span>
+            </div>
+            <div id="heart-status" style="font-size:16px; color:#cbd5e1; line-height:1.1;">CHILL COURTYARD</div>
+          </div>
+        </div>
+
+        <!-- Bottom-Center Stamina Bar & Stance -->
+        <div class="hud-card" style="text-align:center;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+            <span class="pixel-font" style="font-size:9px; color:#e2e8f0;">SPRINT STAMINA</span>
+            <span id="stamina-status" style="font-size:15px; color:#38bdf8;">READY</span>
+          </div>
+          <div class="stamina-track">
+            <div id="stamina-fill"></div>
+          </div>
+          <div id="stance-indicator" style="font-size:16px; color:#cbd5e1; margin-top:3px;">
+            STANCE: <strong style="color:#ffffff;">STANDING</strong>
+          </div>
+        </div>
+
+        <!-- Bottom-Right Controls Guide -->
+        <div class="hud-card desktop-hint" style="font-size:16px; color:#e2e8f0; line-height:1.25;">
+          <span style="color:#fbbf24;">[WASD]</span> Move &nbsp;|&nbsp;
+          <span style="color:#fbbf24;">[SHIFT]</span> Sprint &nbsp;|&nbsp;
+          <span style="color:#fbbf24;">[C/SPACE]</span> Squat<br/>
+          <span style="color:#fbbf24;">[E]</span> Peek Corner / Locker &nbsp;|&nbsp;
+          <span style="color:#fbbf24;">[ESC]</span> Quit Menu
+        </div>
+
+        <!-- Mobile / Touch Action Controls -->
+        <div id="touch-controls">
+          <button class="touch-btn" id="btn-touch-left">◀</button>
+          <button class="touch-btn" id="btn-touch-fwd">FWD</button>
+          <button class="touch-btn" id="btn-touch-right">▶</button>
+          <button class="touch-btn" id="btn-touch-squat">SQUAT</button>
+          <button class="touch-btn" id="btn-touch-sprint">RUN</button>
+          <button class="touch-btn" id="btn-touch-interact" style="border-color:#fbbf24; color:#fef08a;">[E]</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- START MENU OVERLAID OVER LIVE SUNNY 3D SCHOOLYARD -->
+    <div id="title-screen" class="overlay-screen">
+      <div class="pixel-box" style="width:min(94vw, 680px); padding:24px; text-align:center;">
+        <div style="display:inline-block; background:#064e3b; border:2px solid #34d399; color:#a7f3d0; padding:4px 12px; border-radius:999px; font-size:16px; margin-bottom:8px;">
+          SUNNY SCHOOLDAY STEALTH • LAPS COMPLETED: <strong id="menu-laps-count">0</strong>
+        </div>
+        <h1 class="pixel-font" style="font-size:clamp(20px, 4vw, 30px); color:#ffffff; margin:0 0 10px 0; text-shadow: 0 4px 0 #1e3a8a;">
+          HALLWAY ROULETTE
+        </h1>
+        <p style="font-size:21px; color:#e2e8f0; margin:0 0 16px 0; line-height:1.25;">
+          Start outside on the sunny schoolyard with <strong>Maya, Devon, Chloe &amp; Sam</strong>. Lose <strong>Odd One Out</strong> and sneak a full lap past the <strong>Library</strong> and <strong>MPR</strong> without getting caught by roaming staff!
+        </p>
+
+        <!-- Mode Selector -->
+        <div style="margin-bottom:16px;">
+          <div class="pixel-font" style="font-size:10px; color:#fbbf24; margin-bottom:8px;">SELECT ROULETTE MODE</div>
+          <div style="display:flex; justify-content:center; gap:10px; flex-wrap:wrap;">
+            <button class="pixel-btn menu-rule-btn active-mode" data-rule="AUTO">AUTO (1v4 SOLO / 2v3 DUOS)</button>
+            <button class="pixel-btn menu-rule-btn" data-rule="SOLO">FORCE SOLO</button>
+            <button class="pixel-btn menu-rule-btn" data-rule="DUOS">FORCE DUOS</button>
+          </div>
+          <div id="menu-rule-desc" style="font-size:18px; color:#cbd5e1; margin-top:7px;">
+            Auto: 1 vs 4 sends you inside alone; 2 vs 3 pairs you with your matching friend!
+          </div>
+        </div>
+
+        <!-- Controls & Enemy Odds Summary -->
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap:10px; text-align:left; background:#090d16; border:2px solid #334155; border-radius:6px; padding:12px; margin-bottom:18px; font-size:18px;">
+          <div>
+            <div class="pixel-font" style="font-size:9px; color:#38bdf8; margin-bottom:5px;">CONTROLS</div>
+            • <strong>WASD</strong>: Move &nbsp;• <strong>Shift</strong>: Sprint<br/>
+            • <strong>C / Space</strong>: Stand / Squat<br/>
+            • <strong>E</strong>: Peek Corner / Hide in Locker<br/>
+            • <strong>ESC</strong>: Quit to Menu Anytime
+          </div>
+          <div>
+            <div class="pixel-font" style="font-size:9px; color:#fbbf24; margin-bottom:5px;">LOCKER SEARCH ODDS</div>
+            • Teacher: <span style="color:#4ade80;">25%</span> discovery<br/>
+            • Counselor: <span style="color:#facc15;">50%</span> discovery<br/>
+            • Principal / VP: <span style="color:#f87171;">75%</span> discovery
+          </div>
+        </div>
+
+        <button id="play-btn" class="pixel-btn play-btn">PLAY</button>
+      </div>
+    </div>
+
+    <!-- CONFRONTATION DIALOGUE MODAL ("HAY WHAT ARE YOU DOING?!") -->
+    <div id="confrontation-screen" class="overlay-screen hidden" style="background: rgba(9, 14, 24, 0.32); backdrop-filter: none; align-items: flex-end; padding-bottom: 24px;">
+      <div class="pixel-box" style="width:min(94vw, 660px); padding:20px; border-color:#fbbf24; box-shadow: 0 0 0 3px #090d16, 0 14px 40px rgba(0, 0, 0, 0.85);">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; flex-wrap:wrap;">
+          <span id="confront-staff-badge" class="pixel-font" style="font-size:11px; color:#f87171;">PRINCIPAL</span>
+          <span class="pixel-font" style="font-size:9px; color:#fbbf24;">ONCE-PER-GAME EXCUSE (PRESS 1 / 2 / 3)</span>
+        </div>
+        <div id="confront-dialogue-text" class="pixel-font" style="font-size:clamp(13px, 2.3vw, 17px); color:#ffffff; background:#090d16; border:2px solid #ef4444; border-radius:6px; padding:12px 14px; margin-bottom:14px; line-height:1.45;">
+          "HAY WHAT ARE YOU DOING?!"
+        </div>
+        <div id="confront-choices" style="display:flex; flex-direction:column; gap:9px;"></div>
+        <div id="confront-result-box" class="hidden" style="margin-top:12px; padding:12px; border-radius:6px; background:#090d16; border:2px solid #38bdf8; text-align:center;">
+          <div id="confront-result-text" style="font-size:21px; color:#f8fafc; margin-bottom:10px; line-height:1.25;"></div>
+          <button id="confront-continue-btn" class="pixel-btn play-btn" style="font-size:11px; padding:11px 22px;">CONTINUE</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- CAUGHT MODAL ("Caught! Hallway Detention!") -->
+    <div id="caught-screen" class="overlay-screen hidden">
+      <div class="pixel-box" style="width:min(92vw, 520px); padding:26px; text-align:center; border-color:#f87171;">
+        <h2 class="pixel-font" style="font-size:20px; color:#f87171; margin:0 0 12px 0;">
+          CAUGHT! HALLWAY DETENTION!
+        </h2>
+        <p id="caught-subtitle" style="font-size:22px; color:#f8fafc; margin:0 0 16px 0; line-height:1.3;">
+          The Principal spotted you sprinting past the MPR!
+        </p>
+        <div id="caught-stats" style="background:#090d16; border:2px solid #334155; border-radius:6px; padding:10px; margin-bottom:18px; font-size:19px; color:#cbd5e1;">
+          Laps Completed: 0 &nbsp;•&nbsp; Peak Heart Rate: 168 BPM
+        </div>
+        <div style="display:flex; justify-content:center; gap:12px; flex-wrap:wrap;">
+          <button id="try-again-btn" class="pixel-btn play-btn" style="font-size:11px; padding:13px 20px;">TRY AGAIN (OUTSIDE)</button>
+          <button id="caught-menu-btn" class="pixel-btn quit-btn">QUIT TO MENU</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * HALLWAY ROULETTE — 3D FRIENDLY-HORROR SCHOOL STEALTH GAME
+     * ============================================================================
+     * Architecture:
+     *  1. Web Audio API Procedural Synthesizer (Heartbeats, footsteps, creaks, chimes)
+     *  2. Procedural Pixel-Art Texture & 3D Blocky Character Builder (THREE.NearestFilter)
+     *  3. Sunny Outdoor Schoolyard + Looping Well-Lit School Interior (Library, MPR, Alcoves)
+     *  4. Outdoor 5-Person "Odd One Out" Circle (1v4 Solo / 2v3 Duos + Duo Partner AI)
+     *  5. First-Person Controls, Corner Peeking (E), Locker Hiding (2.0s) & Exit Door Animation
+     *  6. Active Patrolling & Chasing Staff AI (Teacher 25%, Counselor 50%, Principal 75%)
+     *  7. Live ECG Heartbeat Monitor, Lap Checklist & Main Render Loop
+     */
+
+    // ============================================================================
+    // 1. WEB AUDIO API PROCEDURAL SYNTHESIZER
+    // ============================================================================
+    class SoundEngine {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+        this.heartbeatPhase = 0;
+      }
+
+      unlock() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          this.ctx = new AudioCtx();
+        }
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      toggleMute() {
+        this.muted = !this.muted;
+        return this.muted;
+      }
+
+      playHeartbeat(bpm) {
+        if (!this.ctx || this.muted) return;
+        const now = this.ctx.currentTime;
+        const intensity = Math.min(1, Math.max(0.25, (bpm - 72) / 96));
+
+        [0, 0.14].forEach((offset, idx) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(idx === 0 ? 72 : 56, now + offset);
+          osc.frequency.exponentialRampToValueAtTime(26, now + offset + 0.13);
+
+          const peak = (idx === 0 ? 0.30 : 0.20) * intensity;
+          gain.gain.setValueAtTime(0.001, now + offset);
+          gain.gain.linearRampToValueAtTime(peak, now + offset + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.15);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now + offset);
+          osc.stop(now + offset + 0.16);
+        });
+      }
+
+      playFootstep(vol = 0.06, pitch = 135) {
+        if (!this.ctx || this.muted) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(pitch + (Math.random() * 16 - 8), now);
+        osc.frequency.exponentialRampToValueAtTime(38, now + 0.06);
+
+        gain.gain.setValueAtTime(vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.07);
+      }
+
+      playLockerCreak(opening = true) {
+        if (!this.ctx || this.muted) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(opening ? 240 : 410, now);
+        osc.frequency.linearRampToValueAtTime(opening ? 410 : 190, now + 0.25);
+
+        gain.gain.setValueAtTime(0.06, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.3);
+      }
+
+      playDoorSlam() {
+        if (!this.ctx || this.muted) return;
+        const now = this.ctx.currentTime;
+        const size = this.ctx.sampleRate * 0.28;
+        const buf = this.ctx.createBuffer(1, size, this.ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < size; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (this.ctx.sampleRate * 0.07));
+        }
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = 380;
+
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.32, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.ctx.destination);
+        src.start(now);
+      }
+
+      playGasp() {
+        if (!this.ctx || this.muted) return;
+        const now = this.ctx.currentTime;
+        const size = this.ctx.sampleRate * 0.4;
+        const buf = this.ctx.createBuffer(1, size, this.ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < size; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.sin((i / size) * Math.PI);
+        }
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.value = 660;
+
+        const gain = this.ctx.createGain();
+        gain.gain.value = 0.14;
+
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.ctx.destination);
+        src.start(now);
+      }
+
+      playBeep(freq = 520, dur = 0.08) {
+        if (!this.ctx || this.muted) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(0.055, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + dur + 0.01);
+      }
+
+      playChaseStinger() {
+        if (!this.ctx || this.muted) return;
+        const now = this.ctx.currentTime;
+        [293.66, 415.30, 587.33].forEach((freq, idx) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.03);
+          gain.gain.setValueAtTime(0.11, now + idx * 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.52);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now + idx * 0.03);
+          osc.stop(now + 0.54);
+        });
+      }
+
+      playVictoryFanfare() {
+        if (!this.ctx || this.muted) return;
+        const now = this.ctx.currentTime;
+        [523.25, 659.25, 783.99, 1046.50].forEach((freq, idx) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.1);
+          gain.gain.setValueAtTime(0.16, now + idx * 0.1);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.1 + 0.42);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now + idx * 0.1);
+          osc.stop(now + idx * 0.1 + 0.44);
+        });
+      }
+    }
+
+    const sound = new SoundEngine();
+
+    // ============================================================================
+    // 2. PROCEDURAL PIXEL-ART TEXTURE & BLOCKY 3D CHARACTER BUILDER
+    // ============================================================================
+    function makePixelCanvas(w, h) {
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      const ctx = c.getContext('2d');
+      ctx.imageSmoothingEnabled = false;
+      return { canvas: c, ctx };
+    }
+
+    function toNearestTex(canvas, rx = 1, ry = 1) {
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.magFilter = THREE.NearestFilter;
+      tex.minFilter = THREE.NearestFilter;
+      tex.generateMipmaps = false;
+      if (rx > 1 || ry > 1) {
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(rx, ry);
+      }
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    const Tex = {};
+
+    function generateAllTextures() {
+      // 1. Sunny Courtyard Grass (64x64)
+      {
+        const { canvas, ctx } = makePixelCanvas(64, 64);
+        ctx.fillStyle = '#4ade80';
+        ctx.fillRect(0, 0, 64, 64);
+        ctx.fillStyle = '#22c55e';
+        for (let y = 0; y < 64; y += 8) {
+          for (let x = (y % 16 === 0 ? 0 : 4); x < 64; x += 8) {
+            ctx.fillRect(x, y, 4, 4);
+          }
+        }
+        ctx.fillStyle = '#86efac';
+        for (let i = 0; i < 24; i++) {
+          ctx.fillRect((i * 17) % 60, (i * 23) % 60, 2, 3);
+        }
+        Tex.grass = toNearestTex(canvas, 14, 10);
+      }
+
+      // 2. Sunny Concrete Courtyard Plaza (64x64)
+      {
+        const { canvas, ctx } = makePixelCanvas(64, 64);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(0, 0, 64, 64);
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(0, 31, 64, 2);
+        ctx.fillRect(31, 0, 2, 64);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(2, 2, 28, 28);
+        ctx.fillRect(34, 34, 28, 28);
+        Tex.concrete = toNearestTex(canvas, 5, 5);
+      }
+
+      // 3. School Exterior Red Brick Facade (64x64)
+      {
+        const { canvas, ctx } = makePixelCanvas(64, 64);
+        ctx.fillStyle = '#991b1b';
+        ctx.fillRect(0, 0, 64, 64);
+        for (let r = 0; r < 8; r++) {
+          const y = r * 8;
+          ctx.fillStyle = r % 2 === 0 ? '#b91c1c' : '#a31616';
+          ctx.fillRect(0, y, 64, 7);
+          ctx.fillStyle = '#e2e8f0';
+          ctx.fillRect(0, y + 7, 64, 1);
+          const off = (r % 2) * 8;
+          for (let x = off; x < 64; x += 16) {
+            ctx.fillRect(x, y, 1, 8);
+          }
+        }
+        Tex.brickExterior = toNearestTex(canvas);
+      }
+
+      // 4. Interior Checkerboard Linoleum Floor (64x64)
+      {
+        const { canvas, ctx } = makePixelCanvas(64, 64);
+        for (let qy = 0; qy < 2; qy++) {
+          for (let qx = 0; qx < 2; qx++) {
+            const light = (qx + qy) % 2 === 0;
+            ctx.fillStyle = light ? '#cbd5e1' : '#94a3b8';
+            ctx.fillRect(qx * 32, qy * 32, 32, 32);
+            ctx.fillStyle = light ? '#e2e8f0' : '#a8b5c7';
+            ctx.fillRect(qx * 32 + 6, qy * 32 + 6, 20, 20);
+            ctx.fillStyle = '#64748b';
+            ctx.fillRect(qx * 32, qy * 32, 32, 1);
+            ctx.fillRect(qx * 32, qy * 32, 1, 32);
+          }
+        }
+        Tex.floorLinoleum = toNearestTex(canvas);
+      }
+
+      // 5. MPR Warm Hardwood Gym/Cafeteria Floor (64x64)
+      {
+        const { canvas, ctx } = makePixelCanvas(64, 64);
+        ctx.fillStyle = '#d97706';
+        ctx.fillRect(0, 0, 64, 64);
+        for (let row = 0; row < 8; row++) {
+          const y = row * 8;
+          ctx.fillStyle = row % 2 === 0 ? '#eab308' : '#ca8a04';
+          ctx.fillRect(0, y, 64, 7);
+          ctx.fillStyle = '#92400e';
+          ctx.fillRect(0, y + 7, 64, 1);
+          ctx.fillRect(((row * 19) % 48) + 8, y, 1, 8);
+        }
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(0, 30, 64, 3);
+        Tex.floorHardwood = toNearestTex(canvas);
+      }
+
+      // 6. Library Carpet Floor (64x64)
+      {
+        const { canvas, ctx } = makePixelCanvas(64, 64);
+        ctx.fillStyle = '#1e3a8a';
+        ctx.fillRect(0, 0, 64, 64);
+        ctx.fillStyle = '#2563eb';
+        for (let y = 2; y < 64; y += 8) {
+          for (let x = 2; x < 64; x += 8) {
+            ctx.fillRect(x, y, 4, 4);
+          }
+        }
+        Tex.floorCarpet = toNearestTex(canvas);
+      }
+
+      // 7. Acoustic Ceiling Tile (64x64)
+      {
+        const { canvas, ctx } = makePixelCanvas(64, 64);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(0, 0, 64, 64);
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(0, 0, 64, 2);
+        ctx.fillRect(0, 0, 2, 64);
+        ctx.fillRect(0, 31, 64, 2);
+        ctx.fillRect(31, 0, 2, 64);
+        Tex.ceiling = toNearestTex(canvas);
+      }
+
+      // 8. Friendly-Horror Cinderblock Hallway Wall with Teal Dado Trim (64x64)
+      {
+        const { canvas, ctx } = makePixelCanvas(64, 64);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(0, 0, 64, 64);
+        for (let r = 0; r < 8; r++) {
+          const y = r * 8;
+          const lower = r >= 5;
+          ctx.fillStyle = lower ? '#0f766e' : r % 2 === 0 ? '#cbd5e1' : '#b8c4d4';
+          ctx.fillRect(0, y, 64, 7);
+          ctx.fillStyle = '#64748b';
+          ctx.fillRect(0, y + 7, 64, 1);
+          const off = (r % 2) * 8;
+          for (let x = off; x < 64; x += 16) {
+            ctx.fillRect(x, y, 1, 8);
+          }
+        }
+        ctx.fillStyle = '#115e59';
+        ctx.fillRect(0, 39, 64, 2);
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(0, 60, 64, 4);
+        Tex.wallCinderblock = toNearestTex(canvas);
+      }
+
+      // 9. Cork Bulletin Board Wall (64x64)
+      {
+        const { canvas, ctx } = makePixelCanvas(64, 64);
+        ctx.drawImage(Tex.wallCinderblock.image, 0, 0);
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(10, 12, 44, 26);
+        ctx.fillStyle = '#d97706';
+        ctx.fillRect(12, 14, 40, 22);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(15, 16, 9, 11);
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(16, 17, 7, 2);
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(28, 17, 9, 9);
+        ctx.fillStyle = '#bae6fd';
+        ctx.fillRect(40, 16, 9, 12);
+        Tex.wallCorkboard = toNearestTex(canvas);
+      }
+
+      // 10. Trophy Case & Water Fountain Wall (64x64)
+      {
+        const { canvas, ctx } = makePixelCanvas(64, 64);
+        ctx.drawImage(Tex.wallCinderblock.image, 0, 0);
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(8, 10, 28, 28);
+        ctx.fillStyle = '#bae6fd';
+        ctx.fillRect(10, 12, 24, 24);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(14, 16, 5, 7);
+        ctx.fillRect(24, 15, 6, 8);
+        ctx.fillRect(18, 27, 8, 7);
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(42, 34, 14, 16);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(43, 32, 12, 4);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(48, 29, 2, 3);
+        Tex.wallTrophyFountain = toNearestTex(canvas);
+      }
+
+      // 11. Numbered Classroom Doors (Room 101, Room 102, Principal's Office)
+      function makeClassroomDoorTex(plaqueText, plaqueBg = '#1e293b') {
+        const { canvas, ctx } = makePixelCanvas(64, 64);
+        ctx.drawImage(Tex.wallCinderblock.image, 0, 0);
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(14, 12, 36, 52);
+        ctx.fillStyle = '#92400e';
+        ctx.fillRect(16, 14, 32, 50);
+        ctx.fillStyle = '#b45309';
+        ctx.fillRect(18, 16, 28, 46);
+        ctx.fillStyle = '#bae6fd';
+        ctx.fillRect(27, 20, 12, 16);
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(41, 40, 3, 5);
+        ctx.fillStyle = plaqueBg;
+        ctx.fillRect(18, 4, 28, 7);
+        ctx.fillStyle = '#fef08a';
+        ctx.font = 'bold 6px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(plaqueText, 32, 9);
+        return toNearestTex(canvas);
+      }
+      Tex.door101 = makeClassroomDoorTex('RM 101');
+      Tex.door102 = makeClassroomDoorTex('RM 102');
+      Tex.doorPrincipal = makeClassroomDoorTex('PRINCIPAL', '#7f1d1d');
+
+      // 12. Selective Locker Alcove Bank (64x64 — 2 blue/slate steel lockers per tile)
+      {
+        const { canvas, ctx } = makePixelCanvas(64, 64);
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(0, 0, 64, 64);
+        [2, 33].forEach((lx) => {
+          ctx.fillStyle = '#3b82f6';
+          ctx.fillRect(lx, 3, 29, 59);
+          ctx.fillStyle = '#60a5fa';
+          ctx.fillRect(lx, 3, 2, 59);
+          ctx.fillStyle = '#1d4ed8';
+          ctx.fillRect(lx + 27, 3, 2, 59);
+          ctx.fillStyle = '#0f172a';
+          for (let vy = 9; vy <= 19; vy += 3) {
+            ctx.fillRect(lx + 6, vy, 17, 1);
+            ctx.fillRect(lx + 6, vy + 34, 17, 1);
+          }
+          ctx.fillStyle = '#e2e8f0';
+          ctx.fillRect(lx + 21, 29, 4, 7);
+        });
+        Tex.lockerBank = toNearestTex(canvas);
+      }
+
+      // 13. Oak & Glass Library Door Leaf (64x64)
+      {
+        const { canvas, ctx } = makePixelCanvas(64, 64);
+        ctx.fillStyle = '#451a03';
+        ctx.fillRect(0, 0, 64, 64);
+        ctx.fillStyle = '#92400e';
+        ctx.fillRect(3, 3, 58, 58);
+        ctx.fillStyle = '#bae6fd';
+        ctx.fillRect(10, 8, 44, 30);
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(14, 18, 6, 18);
+        ctx.fillStyle = '#eab308';
+        ctx.fillRect(22, 16, 6, 20);
+        ctx.fillStyle = '#10b981';
+        ctx.fillRect(30, 19, 6, 17);
+        ctx.fillStyle = '#8b5cf6';
+        ctx.fillRect(38, 15, 6, 21);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(50, 44, 4, 10);
+        Tex.libraryDoorLeaf = toNearestTex(canvas);
+      }
+
+      // 14. Library Bookshelves (64x64)
+      {
+        const { canvas, ctx } = makePixelCanvas(64, 64);
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(0, 0, 64, 64);
+        const bookColors = ['#ef4444', '#3b82f6', '#10b981', '#eab308', '#a855f7', '#f97316'];
+        for (let shelf = 0; shelf < 4; shelf++) {
+          const sy = shelf * 16;
+          ctx.fillStyle = '#451a03';
+          ctx.fillRect(2, sy + 2, 60, 12);
+          for (let bx = 4; bx < 58; bx += 5) {
+            ctx.fillStyle = bookColors[(bx + shelf) % bookColors.length];
+            const bh = 8 + ((bx * shelf) % 4);
+            ctx.fillRect(bx, sy + 14 - bh, 4, bh);
+          }
+        }
+        Tex.bookshelf = toNearestTex(canvas);
+      }
+
+      // 15. MPR Crimson Stage Curtains & Banner (64x64)
+      {
+        const { canvas, ctx } = makePixelCanvas(64, 64);
+        ctx.fillStyle = '#7f1d1d';
+        ctx.fillRect(0, 0, 64, 64);
+        for (let x = 0; x < 64; x += 8) {
+          ctx.fillStyle = '#991b1b';
+          ctx.fillRect(x, 0, 5, 64);
+          ctx.fillStyle = '#450a0a';
+          ctx.fillRect(x + 5, 0, 3, 64);
+        }
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(0, 0, 64, 6);
+        Tex.stageCurtain = toNearestTex(canvas);
+      }
+
+      // 16. Overhead Sign Textures (LIBRARY, MPR, EXIT)
+      function makeBannerSign(text, bg, fg) {
+        const { canvas, ctx } = makePixelCanvas(96, 28);
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(0, 0, 96, 28);
+        ctx.fillStyle = bg;
+        ctx.fillRect(2, 2, 92, 24);
+        ctx.fillStyle = fg;
+        ctx.font = 'bold 15px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(text, 48, 19);
+        return toNearestTex(canvas);
+      }
+      Tex.signLibrary = makeBannerSign('LIBRARY', '#1e3a8a', '#fef08a');
+      Tex.signMPR = makeBannerSign('MPR GYM', '#78350f', '#fde047');
+      Tex.signExit = makeBannerSign('EXIT', '#991b1b', '#ffffff');
+
+      // 17. Swinging Double Entrance / Exit Door Leaf (64x64)
+      {
+        const { canvas, ctx } = makePixelCanvas(64, 64);
+        ctx.fillStyle = '#dc2626';
+        ctx.fillRect(0, 0, 64, 64);
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(3, 3, 58, 58);
+        ctx.fillStyle = '#bae6fd';
+        ctx.fillRect(14, 10, 36, 22);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(6, 38, 52, 5);
+        Tex.exitDoorLeaf = toNearestTex(canvas);
+      }
+    }
+
+    /**
+     * Builds an expressive 3D blocky pixel-art character mesh (for Friends & Roaming Staff)
+     * Supports animated walking legs and standing vs squatting poses!
+     */
+    function buildBlockyCharacter3D(options) {
+      const {
+        torsoColor = '#3b82f6',
+        legColor = '#1e3a8a',
+        skinColor = '#f1c29b',
+        hairColor = '#3b2314',
+        isStaff = false,
+        staffType = 'teacher'
+      } = options;
+
+      const root = new THREE.Group();
+
+      const { canvas, ctx } = makePixelCanvas(16, 16);
+      ctx.fillStyle = skinColor;
+      ctx.fillRect(0, 0, 16, 16);
+      ctx.fillStyle = hairColor;
+      ctx.fillRect(0, 0, 16, 4);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(4, 7, 2, 2);
+      ctx.fillRect(10, 7, 2, 2);
+      if (isStaff && staffType === 'teacher') {
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(3, 6, 4, 4);
+        ctx.strokeRect(9, 6, 4, 4);
+      } else if (isStaff && staffType === 'principal') {
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(3, 5, 4, 1);
+        ctx.fillRect(9, 5, 4, 1);
+      }
+      ctx.fillStyle = isStaff ? '#7f1d1d' : '#be123c';
+      ctx.fillRect(6, 12, 4, 1);
+      const faceTex = toNearestTex(canvas);
+
+      const skinMat = new THREE.MeshLambertMaterial({ color: skinColor });
+      const headMats = [
+        skinMat,
+        skinMat,
+        new THREE.MeshLambertMaterial({ color: hairColor }),
+        skinMat,
+        new THREE.MeshLambertMaterial({ map: faceTex }),
+        skinMat
+      ];
+
+      const hScale = staffType === 'principal' ? 1.12 : 1.0;
+
+      const legGeo = new THREE.BoxGeometry(0.22, 0.68 * hScale, 0.24);
+      const legMat = new THREE.MeshLambertMaterial({ color: legColor });
+      const leftLeg = new THREE.Mesh(legGeo, legMat);
+      leftLeg.position.set(-0.14, 0.34 * hScale, 0);
+      const rightLeg = new THREE.Mesh(legGeo, legMat);
+      rightLeg.position.set(0.14, 0.34 * hScale, 0);
+      root.add(leftLeg, rightLeg);
+
+      const upperBody = new THREE.Group();
+      upperBody.position.y = 0.68 * hScale;
+      root.add(upperBody);
+
+      const torsoGeo = new THREE.BoxGeometry(0.54, 0.66 * hScale, 0.30);
+      const torsoMat = new THREE.MeshLambertMaterial({ color: torsoColor });
+      const torso = new THREE.Mesh(torsoGeo, torsoMat);
+      torso.position.y = 0.33 * hScale;
+      upperBody.add(torso);
+
+      if (isStaff && staffType === 'counselor') {
+        const badge = new THREE.Mesh(
+          new THREE.BoxGeometry(0.10, 0.24, 0.32),
+          new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+        );
+        badge.position.set(0, 0.42 * hScale, 0);
+        upperBody.add(badge);
+      } else if (isStaff && staffType === 'principal') {
+        const tie = new THREE.Mesh(
+          new THREE.BoxGeometry(0.09, 0.36, 0.32),
+          new THREE.MeshBasicMaterial({ color: 0xdc2626 })
+        );
+        tie.position.set(0, 0.36 * hScale, 0);
+        upperBody.add(tie);
+      }
+
+      const armGeo = new THREE.BoxGeometry(0.18, 0.56 * hScale, 0.20);
+      const leftArm = new THREE.Mesh(armGeo, torsoMat);
+      leftArm.position.set(-0.37, 0.34 * hScale, 0);
+      const rightArm = new THREE.Mesh(armGeo, torsoMat);
+      rightArm.position.set(0.37, 0.34 * hScale, 0);
+      upperBody.add(leftArm, rightArm);
+
+      const headGeo = new THREE.BoxGeometry(0.44, 0.44, 0.44);
+      const head = new THREE.Mesh(headGeo, headMats);
+      head.position.y = 0.88 * hScale;
+      upperBody.add(head);
+
+      return {
+        root,
+        upperBody,
+        leftLeg,
+        rightLeg,
+        leftArm,
+        rightArm,
+        hScale,
+        setPose(squatting, walkPhase) {
+          if (squatting) {
+            leftLeg.scale.y = 0.52;
+            rightLeg.scale.y = 0.52;
+            leftLeg.position.y = 0.18 * hScale;
+            rightLeg.position.y = 0.18 * hScale;
+            upperBody.position.y = 0.36 * hScale;
+            leftArm.rotation.x = -0.65;
+            rightArm.rotation.x = -0.65;
+          } else {
+            leftLeg.scale.y = 1.0;
+            rightLeg.scale.y = 1.0;
+            leftLeg.position.y = 0.34 * hScale;
+            rightLeg.position.y = 0.34 * hScale;
+            upperBody.position.y = 0.68 * hScale;
+            const swing = Math.sin(walkPhase) * 0.55;
+            leftLeg.rotation.x = swing;
+            rightLeg.rotation.x = -swing;
+            leftArm.rotation.x = -swing * 0.8;
+            rightArm.rotation.x = swing * 0.8;
+          }
+        }
+      };
+    }
+
+    function createBubbleTexture(title, subtitle, borderColor = '#fbbf24', textColor = '#fef08a') {
+      const { canvas, ctx } = makePixelCanvas(256, 76);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+      ctx.fillRect(6, 6, 244, 64);
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 4;
+      ctx.strokeRect(6, 6, 244, 64);
+
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = 'bold 18px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(title.toUpperCase(), 128, 28);
+
+      ctx.fillStyle = textColor;
+      ctx.font = 'bold 21px monospace';
+      ctx.fillText(subtitle, 128, 54);
+
+      return toNearestTex(canvas);
+    }
+
+    function createOverheadBubble(title, subtitle, borderColor = '#fbbf24', textColor = '#fef08a') {
+      const tex = createBubbleTexture(title, subtitle, borderColor, textColor);
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true });
+      const sprite = new THREE.Sprite(mat);
+      sprite.scale.set(1.5, 0.45, 1);
+      sprite.userData.bubbleKey = `${title}|${subtitle}|${borderColor}|${textColor}`;
+      return sprite;
+    }
+
+    function updateBubbleSprite(sprite, title, subtitle, borderColor = '#fbbf24', textColor = '#fef08a') {
+      const key = `${title}|${subtitle}|${borderColor}|${textColor}`;
+      if (sprite.userData.bubbleKey === key) return;
+      sprite.userData.bubbleKey = key;
+      if (sprite.material.map) sprite.material.map.dispose();
+      sprite.material.map = createBubbleTexture(title, subtitle, borderColor, textColor);
+      sprite.material.needsUpdate = true;
+    }
+
+    generateAllTextures();
+
+    // ============================================================================
+    // 3. THREE.JS SCENE, SUNNY COURTYARD & LOOPING SCHOOL INTERIOR MAP
+    // ============================================================================
+    const CELL = 3.2;
+    const WALL_H = 3.4;
+
+    // Unified Grid Map (Rows 0..15 = School Interior Loop; Rows 16..20 = Sunny Courtyard Outside!)
+    const SCHOOL_MAP = [
+      "########################", // 0
+      "#KKL......#...CCCC.....#", // 1  (Library entrance locker + MPR Stage Curtains)
+      "#RRD..L...#..LWWWW.....#", // 2  (Library Hallway lockers + MPR West wall lockers)
+      "#RRD..L...#..LWWWW.....#", // 3  (Library Hallway lockers + MPR West wall lockers)
+      "#KK#..B...#...WWWW.....#", // 4
+      "####..##..L...WWWW.....#", // 5  (Central Connector locker)
+      "#.....##......WWWW.....#", // 6  (Upper Corridor connecting Library -> MPR -> East Wing)
+      "#.LL..##..B...WWWW..LL.#", // 7  (West & East Locker Alcoves)
+      "#.....##...LL.......LL.#", // 8  (Central Connector lockers + East Locker Alcove)
+      "#.LL..##..####..####...#", // 9  (West Wing South lockers)
+      "#.....##..#..#..#..#..1#", // 10 (East Wing Classroom 101)
+      "L.........#..#..#..#..T#", // 11 (West Corridor lockers + Trophy Case)
+      "L.........#..#..#..#L.2#", // 12 (West Corridor lockers + Exit Corridor lockers)
+      "#.........#..#..#..#L.P#", // 13 (Exit Corridor lockers + Principal's Office)
+      "#.........#..#..#..#...#", // 14 (Main Entrance Lobby & Exit Corridor)
+      "####II########..####EE##", // 15 (II = Entrance Doors, EE = Exit Doors!)
+      "GGGGOOOOOOOGGGGGGOOOOOOG", // 16 (Sunny Courtyard Outside)
+      "GGGGOOOOOOOGGGGGGOOOOOOG", // 17
+      "GGGGOOOOOOOGGGGGGOOOOOOG", // 18 (Odd One Out Circle at c=7, r=18)
+      "GGGGOOOOOOOGGGGGGOOOOOOG", // 19
+      "GGGGGGGGGGGGGGGGGGGGGGGG"  // 20
+    ];
+
+    const mountEl = document.getElementById('three-mount');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x7dd3fc);
+    scene.fog = new THREE.FogExp2(0x93c5fd, 0.008);
+
+    const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 90);
+    const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    mountEl.appendChild(renderer.domElement);
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    const worldGroup = new THREE.Group();
+    const dynamicGroup = new THREE.Group();
+    scene.add(worldGroup);
+    scene.add(dynamicGroup);
+
+    const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x475569, 1.25);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.15);
+    sunLight.position.set(25, 45, 35);
+    scene.add(sunLight);
+
+    // 3D Inside-the-Locker Enclosure Attached to Camera
+    const lockerRig = new THREE.Group();
+    lockerRig.visible = false;
+    camera.add(lockerRig);
+    scene.add(camera);
+
+    (function buildLockerInterior() {
+      const sideMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+      const slatMat = new THREE.MeshBasicMaterial({ color: 0x1e3a8a });
+      const left = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.2, 0.7), sideMat);
+      left.position.set(-0.46, 0, -0.35);
+      const right = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.2, 0.7), sideMat);
+      right.position.set(0.46, 0, -0.35);
+      const top = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.25, 0.7), sideMat);
+      top.position.set(0, 0.44, -0.35);
+      const bot = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.25, 0.7), sideMat);
+      bot.position.set(0, -0.44, -0.35);
+      lockerRig.add(left, right, top, bot);
+
+      for (let i = 0; i < 6; i++) {
+        const slat = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.046, 0.03), slatMat);
+        slat.position.set(0, -0.25 + i * 0.10, -0.52);
+        slat.rotation.x = 0.26;
+        lockerRig.add(slat);
+      }
+    })();
+
+    // ============================================================================
+    // 4. GAME STATE, CHECKPOINTS & WORLD BUILDER
+    // ============================================================================
+    const EXCUSE_POOL = [
+      { text: "I'm heading to my scheduled test retake!", tier: 'GOOD', baseChance: 0.92 },
+      { text: "I was looking for my water bottle I left in class!", tier: 'GOOD', baseChance: 0.88 },
+      { text: "The nurse sent me to grab a hall pass!", tier: 'GOOD', baseChance: 0.85 },
+      { text: "I got lost looking for the restroom!", tier: 'OKAY', baseChance: 0.68 },
+      { text: "My teacher asked me to return this stapler!", tier: 'OKAY', baseChance: 0.64 },
+      { text: "Uh... I really wanted to do my homework in the hall!", tier: 'BAD', baseChance: 0.42 },
+      { text: "I was practicing my ninja stealth walking!", tier: 'BAD', baseChance: 0.36 }
+    ];
+
+    const game = {
+      phase: 'MENU', // MENU | ROULETTE | PLAYING | CONFRONTATION | EXIT_ANIM | CAUGHT
+      ruleMode: 'AUTO', // AUTO | SOLO | DUOS
+      resolvedMode: 'SOLO',
+      lapsCompleted: 0,
+      excuseUsed: false,
+      dodgeUsed: false,
+      graceTimer: 0,
+      confrontation: null,
+      time: 0,
+
+      grid: SCHOOL_MAP.map((r) => r.split('')),
+      rows: SCHOOL_MAP.length,
+      cols: SCHOOL_MAP[0].length,
+
+      lockers: [],
+      corners: [],
+      libraryDoorPivots: [],
+      entranceDoorPivots: [],
+      exitDoorPivots: [],
+      entranceBlocked: false,
+      exitUnlocked: false,
+
+      // Lap Checkpoints (West Wing -> Library -> MPR -> East Wing -> Exit Doors)
+      checkpoints: [
+        { name: 'WEST WING', x: 3.5 * CELL, z: 9.5 * CELL, radius: 4.5, done: false },
+        { name: 'LIBRARY', x: 2.2 * CELL, z: 2.8 * CELL, radius: 4.2, done: false },
+        { name: 'MPR', x: 16.0 * CELL, z: 4.5 * CELL, radius: 5.5, done: false },
+        { name: 'EAST WING', x: 20.5 * CELL, z: 11.5 * CELL, radius: 4.5, done: false },
+        { name: 'EXIT DOORS', x: 20.5 * CELL, z: 14.5 * CELL, radius: 3.4, done: false }
+      ],
+      currentStep: 0,
+
+      rouletteTimer: 3.0,
+      rouletteCooldown: 0,
+      exitAnimTimer: 0,
+
+      player: {
+        x: 7.0 * CELL,
+        z: 18.2 * CELL,
+        yaw: 0,
+        pitch: 0,
+        eyeHeight: 1.68,
+        squatting: false,
+        sprinting: false,
+        stamina: 100,
+        exhausted: false,
+        stepTimer: 0,
+
+        peeking: false,
+        peekOffsetX: 0,
+        peekOffsetZ: 0,
+        peekRoll: 0,
+        activeCorner: null,
+
+        enteringLocker: false,
+        lockerProgress: 0,
+        targetLocker: null,
+        inLocker: false,
+
+        bpm: 78,
+        peakBpm: 78,
+        noiseTimer: 0,
+        noiseRadius: 0
+      },
+
+      friends: [],
+      duoPartner: null,
+      enemies: []
+    };
+
+    function isCellPassable(c, r, treatEntranceAsWall = true, treatExitAsWall = true) {
+      if (r < 0 || r >= game.rows || c < 0 || c >= game.cols) return false;
+      const ch = game.grid[r][c];
+      if (['#', 'B', 'T', '1', '2', 'P', 'L', 'K', 'C'].includes(ch)) return false;
+      if (ch === 'I' && treatEntranceAsWall) return false;
+      if (ch === 'E' && treatExitAsWall) return false;
+      return true;
+    }
+
+    function buildSchoolWorld() {
+      while (worldGroup.children.length > 0) worldGroup.remove(worldGroup.children[0]);
+      game.lockers = [];
+      game.corners = [];
+      game.libraryDoorPivots = [];
+      game.entranceDoorPivots = [];
+      game.exitDoorPivots = [];
+
+      const floorTile = new THREE.PlaneGeometry(CELL, CELL);
+      const wallBox = new THREE.BoxGeometry(CELL, WALL_H, CELL);
+
+      const matLinoleum = new THREE.MeshLambertMaterial({ map: Tex.floorLinoleum });
+      const matHardwood = new THREE.MeshLambertMaterial({ map: Tex.floorHardwood });
+      const matCarpet = new THREE.MeshLambertMaterial({ map: Tex.floorCarpet });
+      const matCeil = new THREE.MeshLambertMaterial({ map: Tex.ceiling });
+      const matWall = new THREE.MeshLambertMaterial({ map: Tex.wallCinderblock });
+      const matCork = new THREE.MeshLambertMaterial({ map: Tex.wallCorkboard });
+      const matTrophy = new THREE.MeshLambertMaterial({ map: Tex.wallTrophyFountain });
+      const mat101 = new THREE.MeshLambertMaterial({ map: Tex.door101 });
+      const mat102 = new THREE.MeshLambertMaterial({ map: Tex.door102 });
+      const matPrincipal = new THREE.MeshLambertMaterial({ map: Tex.doorPrincipal });
+      const matLocker = new THREE.MeshLambertMaterial({ map: Tex.lockerBank });
+      const matBooks = new THREE.MeshLambertMaterial({ map: Tex.bookshelf });
+      const matCurtain = new THREE.MeshLambertMaterial({ map: Tex.stageCurtain });
+      const matBrick = new THREE.MeshLambertMaterial({ map: Tex.brickExterior });
+
+      // 1. Sunny Courtyard Ground & Props
+      const grassMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(game.cols * CELL * 2.2, 42),
+        new THREE.MeshLambertMaterial({ map: Tex.grass })
+      );
+      grassMesh.rotation.x = -Math.PI / 2;
+      grassMesh.position.set((game.cols * CELL) / 2, -0.02, 15 * CELL + 21);
+      worldGroup.add(grassMesh);
+
+      const plazaMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(19 * CELL, 5.2 * CELL),
+        new THREE.MeshLambertMaterial({ map: Tex.concrete })
+      );
+      plazaMesh.rotation.x = -Math.PI / 2;
+      plazaMesh.position.set(12.5 * CELL, 0.01, 17.6 * CELL);
+      worldGroup.add(plazaMesh);
+
+      const facadeUpper = new THREE.Mesh(
+        new THREE.BoxGeometry(game.cols * CELL, 3.2, 1.2),
+        matBrick
+      );
+      facadeUpper.position.set((game.cols * CELL) / 2, WALL_H + 1.6, 15.5 * CELL);
+      worldGroup.add(facadeUpper);
+
+      function addCourtyardTree(tx, tz) {
+        const trunk = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.28, 0.35, 2.6, 6),
+          new THREE.MeshLambertMaterial({ color: 0x78350f })
+        );
+        trunk.position.set(tx, 1.3, tz);
+        const leaves = new THREE.Mesh(
+          new THREE.BoxGeometry(2.6, 2.4, 2.6),
+          new THREE.MeshLambertMaterial({ color: 0x16a34a })
+        );
+        leaves.position.set(tx, 3.2, tz);
+        worldGroup.add(trunk, leaves);
+      }
+      addCourtyardTree(2.2 * CELL, 17.2 * CELL);
+      addCourtyardTree(2.5 * CELL, 19.3 * CELL);
+      addCourtyardTree(13.0 * CELL, 17.5 * CELL);
+      addCourtyardTree(22.2 * CELL, 18.5 * CELL);
+
+      [4.5, 11.2, 17.5].forEach((bc) => {
+        const bench = new THREE.Mesh(
+          new THREE.BoxGeometry(2.2, 0.55, 0.75),
+          new THREE.MeshLambertMaterial({ color: 0xb45309 })
+        );
+        bench.position.set(bc * CELL, 0.28, 16.5 * CELL);
+        worldGroup.add(bench);
+      });
+
+      const pole = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.12, 0.12, 4.2, 6),
+        new THREE.MeshLambertMaterial({ color: 0x475569 })
+      );
+      pole.position.set(15.2 * CELL, 2.1, 19.2 * CELL);
+      const backboard = new THREE.Mesh(
+        new THREE.BoxGeometry(1.6, 1.1, 0.14),
+        new THREE.MeshBasicMaterial({ color: 0xffffff })
+      );
+      backboard.position.set(15.2 * CELL, 3.8, 19.0 * CELL);
+      const rim = new THREE.Mesh(
+        new THREE.TorusGeometry(0.35, 0.05, 6, 12),
+        new THREE.MeshBasicMaterial({ color: 0xf97316 })
+      );
+      rim.rotation.x = Math.PI / 2;
+      rim.position.set(15.2 * CELL, 3.45, 18.65 * CELL);
+      worldGroup.add(pole, backboard, rim);
+
+      // 2. Build School Interior Grid (Rows 0..15)
+      let builtLibraryDoors = false;
+
+      for (let r = 0; r <= 15; r++) {
+        for (let c = 0; c < game.cols; c++) {
+          const ch = game.grid[r][c];
+          const wx = (c + 0.5) * CELL;
+          const wz = (r + 0.5) * CELL;
+
+          let fMat = matLinoleum;
+          if (ch === 'W') fMat = matHardwood;
+          else if (ch === 'R' || ch === 'D') fMat = matCarpet;
+
+          const fMesh = new THREE.Mesh(floorTile, fMat);
+          fMesh.rotation.x = -Math.PI / 2;
+          fMesh.position.set(wx, 0, wz);
+          worldGroup.add(fMesh);
+
+          const cMesh = new THREE.Mesh(floorTile, matCeil);
+          cMesh.rotation.x = Math.PI / 2;
+          cMesh.position.set(wx, WALL_H, wz);
+          worldGroup.add(cMesh);
+
+          if (ch === '#') {
+            const w = new THREE.Mesh(wallBox, r === 15 ? matBrick : matWall);
+            w.position.set(wx, WALL_H / 2, wz);
+            worldGroup.add(w);
+          } else if (ch === 'B') {
+            const w = new THREE.Mesh(wallBox, matCork);
+            w.position.set(wx, WALL_H / 2, wz);
+            worldGroup.add(w);
+          } else if (ch === 'T') {
+            const w = new THREE.Mesh(wallBox, matTrophy);
+            w.position.set(wx, WALL_H / 2, wz);
+            worldGroup.add(w);
+          } else if (ch === '1') {
+            const w = new THREE.Mesh(wallBox, mat101);
+            w.position.set(wx, WALL_H / 2, wz);
+            worldGroup.add(w);
+          } else if (ch === '2') {
+            const w = new THREE.Mesh(wallBox, mat102);
+            w.position.set(wx, WALL_H / 2, wz);
+            worldGroup.add(w);
+          } else if (ch === 'P') {
+            const w = new THREE.Mesh(wallBox, matPrincipal);
+            w.position.set(wx, WALL_H / 2, wz);
+            worldGroup.add(w);
+          } else if (ch === 'K') {
+            const w = new THREE.Mesh(wallBox, matBooks);
+            w.position.set(wx, WALL_H / 2, wz);
+            worldGroup.add(w);
+          } else if (ch === 'C') {
+            const w = new THREE.Mesh(wallBox, matCurtain);
+            w.position.set(wx, WALL_H / 2, wz);
+            worldGroup.add(w);
+          } else if (ch === 'L') {
+            const w = new THREE.Mesh(wallBox, matLocker);
+            w.position.set(wx, WALL_H / 2, wz);
+            worldGroup.add(w);
+
+            let faceYaw = 0;
+            if (isCellPassable(c, r - 1)) faceYaw = 0;
+            else if (isCellPassable(c, r + 1)) faceYaw = Math.PI;
+            else if (isCellPassable(c - 1, r)) faceYaw = Math.PI / 2;
+            else if (isCellPassable(c + 1, r)) faceYaw = -Math.PI / 2;
+
+            game.lockers.push({ c, r, x: wx, z: wz, faceYaw });
+          } else if (ch === 'D' && !builtLibraryDoors) {
+            builtLibraryDoors = true;
+            const libDoorMat = new THREE.MeshLambertMaterial({ map: Tex.libraryDoorLeaf });
+            const libLeafGeo = new THREE.BoxGeometry(0.20, WALL_H - 0.15, CELL * 0.96);
+
+            const topPivot = new THREE.Group();
+            topPivot.position.set(wx, 0, r * CELL);
+            const topLeaf = new THREE.Mesh(libLeafGeo, libDoorMat);
+            topLeaf.position.set(0, (WALL_H - 0.15) / 2, CELL * 0.48);
+            topPivot.add(topLeaf);
+            worldGroup.add(topPivot);
+
+            const botPivot = new THREE.Group();
+            botPivot.position.set(wx, 0, (r + 2) * CELL);
+            const botLeaf = new THREE.Mesh(libLeafGeo, libDoorMat);
+            botLeaf.position.set(0, (WALL_H - 0.15) / 2, -CELL * 0.48);
+            botPivot.add(botLeaf);
+            worldGroup.add(botPivot);
+
+            game.libraryDoorPivots.push({
+              x: wx,
+              z: (r + 1) * CELL,
+              topPivot,
+              botPivot
+            });
+
+            const sign = new THREE.Mesh(
+              new THREE.BoxGeometry(0.18, 0.55, 2.2),
+              new THREE.MeshBasicMaterial({ map: Tex.signLibrary })
+            );
+            sign.position.set(wx + CELL * 0.45, WALL_H - 0.32, (r + 1) * CELL);
+            worldGroup.add(sign);
+          }
+        }
+      }
+
+      // 3. Hinged Double Entrance Doors & Hinged Double Exit Doors
+      function buildSwingingDoubleDoors(startCol, row, pivotArray, signTex) {
+        const doorMat = new THREE.MeshLambertMaterial({ map: Tex.exitDoorLeaf });
+        const leafGeo = new THREE.BoxGeometry(CELL * 0.96, WALL_H - 0.2, 0.22);
+
+        const leftPivot = new THREE.Group();
+        leftPivot.position.set(startCol * CELL, 0, (row + 0.5) * CELL);
+        const leftLeaf = new THREE.Mesh(leafGeo, doorMat);
+        leftLeaf.position.set(CELL * 0.48, (WALL_H - 0.2) / 2, 0);
+        leftPivot.add(leftLeaf);
+        worldGroup.add(leftPivot);
+
+        const rightPivot = new THREE.Group();
+        rightPivot.position.set((startCol + 2) * CELL, 0, (row + 0.5) * CELL);
+        const rightLeaf = new THREE.Mesh(leafGeo, doorMat);
+        rightLeaf.position.set(-CELL * 0.48, (WALL_H - 0.2) / 2, 0);
+        rightPivot.add(rightLeaf);
+        worldGroup.add(rightPivot);
+
+        pivotArray.push({ leftPivot, rightPivot });
+
+        const sign = new THREE.Mesh(
+          new THREE.BoxGeometry(2.0, 0.52, 0.22),
+          new THREE.MeshBasicMaterial({ map: signTex })
+        );
+        sign.position.set((startCol + 1) * CELL, WALL_H - 0.3, (row + 0.5) * CELL);
+        worldGroup.add(sign);
+      }
+
+      buildSwingingDoubleDoors(4, 15, game.entranceDoorPivots, Tex.signMPR);
+      buildSwingingDoubleDoors(20, 15, game.exitDoorPivots, Tex.signExit);
+
+      // 4. MPR Furniture
+      [2.5, 4.5, 6.5].forEach((mr) => {
+        const table = new THREE.Mesh(
+          new THREE.BoxGeometry(3.8, 0.78, 1.1),
+          new THREE.MeshLambertMaterial({ color: 0xf8fafc })
+        );
+        table.position.set(16.0 * CELL, 0.39, mr * CELL);
+        const bench1 = new THREE.Mesh(
+          new THREE.BoxGeometry(3.8, 0.45, 0.35),
+          new THREE.MeshLambertMaterial({ color: 0x3b82f6 })
+        );
+        bench1.position.set(16.0 * CELL, 0.22, mr * CELL - 0.85);
+        const bench2 = bench1.clone();
+        bench2.position.z = mr * CELL + 0.85;
+        worldGroup.add(table, bench1, bench2);
+      });
+
+      const mprBanner = new THREE.Mesh(
+        new THREE.BoxGeometry(2.6, 0.65, 0.16),
+        new THREE.MeshBasicMaterial({ map: Tex.signMPR })
+      );
+      mprBanner.position.set(16.0 * CELL, WALL_H - 0.45, 1.05 * CELL);
+      worldGroup.add(mprBanner);
+
+      // 5. Library Reading Tables
+      [2.5, 3.8].forEach((lr) => {
+        const desk = new THREE.Mesh(
+          new THREE.BoxGeometry(1.5, 0.76, 0.95),
+          new THREE.MeshLambertMaterial({ color: 0x92400e })
+        );
+        desk.position.set(1.8 * CELL, 0.38, lr * CELL);
+        worldGroup.add(desk);
+      });
+
+      // 6. Bright Friendly-Horror Ceiling Lights Throughout Interior
+      const tubeGeo = new THREE.BoxGeometry(1.5, 0.08, 0.35);
+      const tubeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      const lightCoords = [
+        [5.0, 13.5], [2.5, 9.5], [6.5, 6.5], [5.5, 2.5], [2.0, 2.8],
+        [11.5, 6.5], [16.0, 4.0], [16.0, 7.5], [20.5, 7.5], [20.5, 12.5]
+      ];
+      lightCoords.forEach(([lc, lr]) => {
+        const tube = new THREE.Mesh(tubeGeo, tubeMat);
+        tube.position.set(lc * CELL, WALL_H - 0.05, lr * CELL);
+        worldGroup.add(tube);
+
+        const pt = new THREE.PointLight(0xfef9c3, 0.9, 18, 1.4);
+        pt.position.set(lc * CELL, WALL_H - 0.3, lr * CELL);
+        worldGroup.add(pt);
+      });
+
+      // 7. Detect Wall Corners for Lateral Corner Peeking ([E])
+      for (let r = 1; r <= 14; r++) {
+        for (let c = 1; c < game.cols - 1; c++) {
+          if (!isCellPassable(c, r, true, true)) continue;
+          [
+            { dx: -1, dz: -1 },
+            { dx: 1, dz: -1 },
+            { dx: -1, dz: 1 },
+            { dx: 1, dz: 1 }
+          ].forEach(({ dx, dz }) => {
+            if (
+              !isCellPassable(c + dx, r + dz, true, true) &&
+              isCellPassable(c + dx, r, true, true) &&
+              isCellPassable(c, r + dz, true, true)
+            ) {
+              game.corners.push({
+                x: (c + 0.5) * CELL,
+                z: (r + 0.5) * CELL,
+                peekDx: dx,
+                peekDz: dz
+              });
+            }
+          });
+        }
+      }
+    }
+
+    // ============================================================================
+    // 5. OUTDOOR ODD ONE OUT CIRCLE, FRIENDS & ACTIVE CHASING STAFF AI
+    // ============================================================================
+    const FRIEND_SPECS = [
+      { name: 'Maya', hoodie: '#10b981', jeans: '#1e3a8a', hair: '#1e1b18', angle: -0.75 },
+      { name: 'Devon', hoodie: '#8b5cf6', jeans: '#1e293b', hair: '#090d16', angle: -0.25 },
+      { name: 'Chloe', hoodie: '#eab308', jeans: '#1d4ed8', hair: '#78350f', angle: 0.25 },
+      { name: 'Sam', hoodie: '#ef4444', jeans: '#1e3a8a', hair: '#451a03', angle: 0.75 }
+    ];
+
+    function updateExcuseBadgeUI() {
+      const badge = document.getElementById('hud-excuse-badge');
+      if (!badge) return;
+      if (game.excuseUsed) {
+        badge.textContent = 'EXCUSE: USED';
+        badge.style.color = '#94a3b8';
+      } else {
+        badge.textContent = 'EXCUSE: 1 LEFT';
+        badge.style.color = '#34d399';
+      }
+    }
+
+    function setupOutdoorRouletteRound() {
+      while (dynamicGroup.children.length > 0) dynamicGroup.remove(dynamicGroup.children[0]);
+
+      scene.background = new THREE.Color(0x7dd3fc);
+      scene.fog = new THREE.FogExp2(0xbae6fd, 0.007);
+      hemiLight.intensity = 1.3;
+      sunLight.intensity = 1.2;
+
+      game.checkpoints.forEach((cp) => { cp.done = false; });
+      game.currentStep = 0;
+      game.entranceBlocked = false;
+      game.exitUnlocked = false;
+      game.graceTimer = 0;
+      game.dodgeUsed = false;
+      game.confrontation = null;
+      document.getElementById('confrontation-screen').classList.add('hidden');
+
+      game.entranceDoorPivots.forEach((p) => {
+        p.leftPivot.rotation.y = 0;
+        p.rightPivot.rotation.y = 0;
+      });
+      game.exitDoorPivots.forEach((p) => {
+        p.leftPivot.rotation.y = 0;
+        p.rightPivot.rotation.y = 0;
+      });
+      game.libraryDoorPivots.forEach((ld) => {
+        ld.topPivot.rotation.y = 0;
+        ld.botPivot.rotation.y = 0;
+      });
+
+      const p = game.player;
+      p.x = 7.0 * CELL;
+      p.z = 19.2 * CELL;
+      p.yaw = 0;
+      p.pitch = 0;
+      p.eyeHeight = 1.68;
+      p.squatting = false;
+      p.sprinting = false;
+      p.stamina = 100;
+      p.exhausted = false;
+      p.peeking = false;
+      p.peekOffsetX = 0;
+      p.peekOffsetZ = 0;
+      p.peekRoll = 0;
+      p.enteringLocker = false;
+      p.lockerProgress = 0;
+      p.targetLocker = null;
+      p.inLocker = false;
+      p.bpm = 78;
+      p.peakBpm = 78;
+      lockerRig.visible = false;
+
+      const circleCenterX = 7.0 * CELL;
+      const circleCenterZ = 17.5 * CELL;
+      const radius = 3.2;
+
+      game.friends = FRIEND_SPECS.map((fs, idx) => {
+        const char3D = buildBlockyCharacter3D({
+          torsoColor: fs.hoodie,
+          legColor: fs.jeans,
+          hairColor: fs.hair
+        });
+        const fx = circleCenterX + Math.sin(fs.angle) * radius;
+        const fz = circleCenterZ - Math.cos(fs.angle) * (radius * 0.65);
+        char3D.root.position.set(fx, 0, fz);
+        char3D.root.lookAt(p.x, 0, p.z);
+        dynamicGroup.add(char3D.root);
+
+        const bubble = createOverheadBubble(fs.name, 'STAND!');
+        bubble.position.set(fx, 2.25, fz);
+        dynamicGroup.add(bubble);
+
+        return {
+          id: idx,
+          name: fs.name,
+          x: fx,
+          z: fz,
+          squatting: idx % 2 === 1,
+          switchTimer: 0.4 + Math.random() * 0.6,
+          walkPhase: 0,
+          isDuoPartner: false,
+          inLocker: false,
+          whisperCooldown: 0,
+          char3D,
+          bubble
+        };
+      });
+
+      game.duoPartner = null;
+      game.enemies = [];
+
+      document.getElementById('duo-whisper').classList.add('hidden');
+      document.getElementById('staff-shout').classList.add('hidden');
+      document.getElementById('compass-box').classList.add('hidden');
+      updateLapChecklistUI();
+      updateExcuseBadgeUI();
+
+      if (game.phase !== 'MENU') {
+        game.phase = 'ROULETTE';
+        game.rouletteTimer = 3.0;
+        game.rouletteCooldown = 0;
+        document.getElementById('roulette-banner').classList.remove('hidden');
+        document.getElementById('crosshair').classList.remove('hidden');
+        document.getElementById('look-hint').classList.remove('hidden');
+        updateRouletteUI();
+      }
+    }
+
+    function updateRouletteUI() {
+      document.getElementById('roulette-pose-btn').textContent =
+        `YOUR POSE: ${game.player.squatting ? 'SQUATTING' : 'STANDING'} [C]`;
+    }
+
+    function updateRoulettePhase(dt) {
+      if (game.rouletteCooldown > 0) {
+        game.rouletteCooldown -= dt;
+        return;
+      }
+
+      game.friends.forEach((f) => {
+        f.switchTimer -= dt;
+        if (f.switchTimer <= 0 && game.rouletteTimer > 0.4) {
+          f.squatting = Math.random() < 0.5;
+          f.switchTimer = 0.45 + Math.random() * 0.6;
+          f.char3D.setPose(f.squatting, 0);
+          f.bubble.position.y = f.squatting ? 1.75 : 2.25;
+          updateBubbleSprite(
+            f.bubble,
+            f.name,
+            f.squatting ? 'SQUAT!' : 'STAND!',
+            f.squatting ? '#38bdf8' : '#fbbf24',
+            f.squatting ? '#bae6fd' : '#fef08a'
+          );
+        }
+      });
+
+      const prevSec = Math.ceil(game.rouletteTimer);
+      game.rouletteTimer -= dt;
+      const curSec = Math.ceil(game.rouletteTimer);
+      if (curSec !== prevSec && curSec > 0) {
+        sound.playBeep(440 + (3 - curSec) * 110, 0.08);
+      }
+      document.getElementById('roulette-timer').textContent = `${Math.max(0, game.rouletteTimer).toFixed(1)}s`;
+
+      if (game.rouletteTimer <= 0) {
+        evaluateOddOneOutCircle();
+      }
+    }
+
+    function evaluateOddOneOutCircle() {
+      const pSquat = game.player.squatting;
+
+      if (game.ruleMode === 'SOLO') {
+        game.friends.forEach((f) => {
+          f.squatting = !pSquat;
+          f.char3D.setPose(f.squatting, 0);
+        });
+      } else if (game.ruleMode === 'DUOS') {
+        const pick = Math.floor(Math.random() * game.friends.length);
+        game.friends.forEach((f, idx) => {
+          f.squatting = idx === pick ? pSquat : !pSquat;
+          f.char3D.setPose(f.squatting, 0);
+        });
+      }
+
+      const matching = game.friends.filter((f) => f.squatting === pSquat);
+      const count = 1 + matching.length;
+
+      if (count === 1) {
+        beginSchoolLap('SOLO', null);
+      } else if (count === 2) {
+        beginSchoolLap('DUOS', matching[0]);
+      } else {
+        game.rouletteTimer = 1.5;
+        game.rouletteCooldown = 0.5;
+        sound.playBeep(280, 0.15);
+        document.getElementById('roulette-rule-text').innerHTML =
+          `<span style="color:#fbbf24;">VOTE SPLIT ${count} vs ${5 - count}!</span> Need 1v4 (Solo) or 2v3 (Duos) — Re-rolling!`;
+        game.friends.forEach((f) => {
+          updateBubbleSprite(f.bubble, f.name, 'RE-ROLL!', '#f87171', '#fecaca');
+        });
+      }
+    }
+
+    function beginSchoolLap(mode, partner) {
+      game.resolvedMode = mode;
+      document.getElementById('roulette-banner').classList.add('hidden');
+      sound.playDoorSlam();
+
+      scene.background = new THREE.Color(0x1e293b);
+      scene.fog = new THREE.FogExp2(0x1e2633, 0.017);
+      hemiLight.intensity = 1.25;
+      sunLight.intensity = 0.45;
+
+      game.player.x = 5.0 * CELL;
+      game.player.z = 13.8 * CELL;
+      game.player.yaw = 0;
+      game.entranceBlocked = true;
+
+      game.friends.forEach((f) => {
+        if (partner && f.id === partner.id) {
+          f.isDuoPartner = true;
+          f.x = 4.4 * CELL;
+          f.z = 14.1 * CELL;
+          f.char3D.root.position.set(f.x, 0, f.z);
+          f.bubble.visible = false;
+          game.duoPartner = f;
+          showDuoWhisper(f.name, "Let's do a quick lap past the Library and MPR, then hit the Exit!");
+        } else {
+          f.char3D.root.visible = false;
+          f.bubble.visible = false;
+        }
+      });
+
+      const speedScale = 1 + Math.min(0.25, game.lapsCompleted * 0.06);
+      const staffDefs = [
+        {
+          type: 'teacher',
+          label: 'TEACHER',
+          searchChance: 0.25,
+          torso: '#e2e8f0',
+          legs: '#475569',
+          hair: '#78350f',
+          x: 6.5 * CELL,
+          z: 6.5 * CELL,
+          patrolSpeed: 2.6 * speedScale,
+          chaseSpeed: 4.5 * speedScale,
+          visionRange: 13.0,
+          visionCone: 0.56,
+          shout: 'Hey! Class is in session — stop right there!',
+          waypoints: [
+            { c: 6.5, r: 6.5 },
+            { c: 2.5, r: 6.5 },
+            { c: 2.5, r: 13.5 },
+            { c: 6.5, r: 13.5 }
+          ]
+        },
+        {
+          type: 'counselor',
+          label: 'COUNSELOR',
+          searchChance: 0.50,
+          torso: '#10b981',
+          legs: '#78350f',
+          hair: '#451a03',
+          x: 16.0 * CELL,
+          z: 6.5 * CELL,
+          patrolSpeed: 2.5 * speedScale,
+          chaseSpeed: 4.8 * speedScale,
+          visionRange: 14.0,
+          visionCone: 0.62,
+          shout: 'Wait up! We need to talk in my office!',
+          waypoints: [
+            { c: 16.0, r: 6.5 },
+            { c: 12.5, r: 6.5 },
+            { c: 12.5, r: 3.5 },
+            { c: 18.5, r: 3.5 },
+            { c: 18.5, r: 7.5 }
+          ]
+        },
+        {
+          type: 'principal',
+          label: 'PRINCIPAL',
+          searchChance: 0.75,
+          torso: '#1e293b',
+          legs: '#0f172a',
+          hair: '#1e1b18',
+          x: 20.5 * CELL,
+          z: 10.5 * CELL,
+          patrolSpeed: 2.9 * speedScale,
+          chaseSpeed: 5.25 * speedScale,
+          visionRange: 15.5,
+          visionCone: 0.68,
+          shout: 'NO RUNNING IN MY HALLWAYS! HOLD IT!',
+          waypoints: [
+            { c: 20.5, r: 13.5 },
+            { c: 20.5, r: 6.5 },
+            { c: 14.5, r: 6.5 },
+            { c: 14.5, r: 8.5 },
+            { c: 19.5, r: 8.5 }
+          ]
+        }
+      ];
+
+      game.enemies = staffDefs.map((sd) => {
+        const char3D = buildBlockyCharacter3D({
+          torsoColor: sd.torso,
+          legColor: sd.legs,
+          hairColor: sd.hair,
+          isStaff: true,
+          staffType: sd.type
+        });
+        char3D.root.position.set(sd.x, 0, sd.z);
+        dynamicGroup.add(char3D.root);
+
+        const alertBubble = createOverheadBubble(sd.label, '!', '#ef4444', '#fef08a');
+        alertBubble.position.set(sd.x, 2.35, sd.z);
+        alertBubble.visible = false;
+        dynamicGroup.add(alertBubble);
+
+        const spot = new THREE.SpotLight(0xfef08a, 1.8, sd.visionRange + 2, sd.visionCone, 0.45, 1.2);
+        spot.position.set(sd.x, 1.5, sd.z);
+        const target = new THREE.Object3D();
+        target.position.set(sd.x, 0.6, sd.z + 3);
+        dynamicGroup.add(spot, target);
+        spot.target = target;
+
+        return {
+          ...sd,
+          yaw: 0,
+          state: 'PATROL',
+          wpIndex: 0,
+          targetX: sd.x,
+          targetZ: sd.z,
+          stateTimer: 0,
+          lockerCooldown: 0,
+          walkPhase: 0,
+          char3D,
+          alertBubble,
+          spot,
+          target
+        };
+      });
+
+      document.getElementById('compass-box').classList.remove('hidden');
+      game.phase = 'PLAYING';
+    }
+
+    function showDuoWhisper(name, text) {
+      const box = document.getElementById('duo-whisper');
+      document.getElementById('duo-whisper-name').textContent = `${name.toUpperCase()} (DUO)`;
+      document.getElementById('duo-whisper-text').textContent = `"${text}"`;
+      box.classList.remove('hidden');
+    }
+
+    function showStaffShout(label, text) {
+      const box = document.getElementById('staff-shout');
+      document.getElementById('staff-shout-name').textContent = label;
+      document.getElementById('staff-shout-text').textContent = `"${text}"`;
+      box.classList.remove('hidden');
+      clearTimeout(box._hideTimer);
+      box._hideTimer = setTimeout(() => box.classList.add('hidden'), 3500);
+    }
+
+    // ============================================================================
+    // 6. PLAYER MOVEMENT, CORNER PEEKING, LOCKER HIDING & EXIT ANIMATION
+    // ============================================================================
+    const keysDown = {};
+
+    function canOccupy(nx, nz, radius = 0.42) {
+      if (game.phase === 'ROULETTE') {
+        const minX = 1.5 * CELL;
+        const maxX = 22.5 * CELL;
+        const minZ = 15.85 * CELL;
+        const maxZ = 20.3 * CELL;
+        return nx >= minX && nx <= maxX && nz >= minZ && nz <= maxZ;
+      }
+
+      const minC = Math.floor((nx - radius) / CELL);
+      const maxC = Math.floor((nx + radius) / CELL);
+      const minR = Math.floor((nz - radius) / CELL);
+      const maxR = Math.floor((nz + radius) / CELL);
+      for (let r = minR; r <= maxR; r++) {
+        for (let c = minC; c <= maxC; c++) {
+          if (!isCellPassable(c, r, game.entranceBlocked, !game.exitUnlocked)) {
+            return false;
+          }
+        }
+      }
+      return true;
+    }
+
+    function moveEntity(ent, dx, dz, stepDist, radius = 0.42) {
+      const len = Math.hypot(dx, dz);
+      if (len === 0) return;
+      const vx = (dx / len) * stepDist;
+      const vz = (dz / len) * stepDist;
+      if (canOccupy(ent.x + vx, ent.z, radius)) ent.x += vx;
+      if (canOccupy(ent.x, ent.z + vz, radius)) ent.z += vz;
+    }
+
+    function getNearestInteractable() {
+      const p = game.player;
+      if (p.inLocker) {
+        return { type: 'EXIT_LOCKER', label: '[E] EXIT LOCKER' };
+      }
+
+      let bestLocker = null;
+      let bestLD = 2.6;
+      game.lockers.forEach((l) => {
+        const d = Math.hypot(l.x - p.x, l.z - p.z);
+        if (d < bestLD) {
+          bestLD = d;
+          bestLocker = l;
+        }
+      });
+      if (bestLocker) {
+        return { type: 'LOCKER', target: bestLocker, label: '[E] HIDE IN LOCKER (2.0s)' };
+      }
+
+      let bestCorner = null;
+      let bestCD = 2.35;
+      game.corners.forEach((cs) => {
+        const d = Math.hypot(cs.x - p.x, cs.z - p.z);
+        if (d < bestCD) {
+          bestCD = d;
+          bestCorner = cs;
+        }
+      });
+      if (bestCorner) {
+        return { type: 'CORNER', target: bestCorner, label: p.peeking ? '[E] STOP PEEKING' : '[E] PEEK CORNER' };
+      }
+
+      return null;
+    }
+
+    function handleInteractKey() {
+      sound.unlock();
+      const p = game.player;
+
+      if (game.phase === 'ROULETTE') {
+        p.squatting = !p.squatting;
+        updateRouletteUI();
+        return;
+      }
+
+      if (game.phase !== 'PLAYING') return;
+
+      if (p.inLocker) {
+        p.inLocker = false;
+        lockerRig.visible = false;
+        p.targetLocker = null;
+        sound.playLockerCreak(true);
+        return;
+      }
+
+      if (p.enteringLocker) {
+        p.enteringLocker = false;
+        p.lockerProgress = 0;
+        p.targetLocker = null;
+        document.getElementById('locker-progress-wrap').classList.add('hidden');
+        return;
+      }
+
+      const action = getNearestInteractable();
+      if (!action) return;
+
+      if (action.type === 'LOCKER') {
+        p.enteringLocker = true;
+        p.lockerProgress = 0;
+        p.targetLocker = action.target;
+        p.peeking = false;
+        document.getElementById('locker-progress-wrap').classList.remove('hidden');
+        sound.playLockerCreak(true);
+      } else if (action.type === 'CORNER') {
+        if (p.peeking) {
+          p.peeking = false;
+          p.activeCorner = null;
+        } else {
+          const rightX = Math.cos(p.yaw);
+          const rightZ = -Math.sin(p.yaw);
+          const candidates = [
+            { sx: rightX, sz: rightZ, roll: -0.12 },
+            { sx: -rightX, sz: -rightZ, roll: 0.12 }
+          ];
+          candidates.sort((a, b) => {
+            const dotA = a.sx * action.target.peekDx + a.sz * action.target.peekDz;
+            const dotB = b.sx * action.target.peekDx + b.sz * action.target.peekDz;
+            return dotB - dotA;
+          });
+
+          let chosen = null;
+          for (const cand of candidates) {
+            for (const dist of [1.25, 0.95, 0.7]) {
+              const tx = p.x + cand.sx * dist;
+              const tz = p.z + cand.sz * dist;
+              if (canOccupy(tx, tz, 0.30)) {
+                chosen = { offX: cand.sx * dist, offZ: cand.sz * dist, roll: cand.roll };
+                break;
+              }
+            }
+            if (chosen) break;
+          }
+
+          if (chosen) {
+            p.peeking = true;
+            p.activeCorner = chosen;
+          }
+        }
+      }
+    }
+
+    function drawLockerRing(pct) {
+      const c = document.getElementById('lockerRingCanvas');
+      const ctx = c.getContext('2d');
+      ctx.clearRect(0, 0, 90, 90);
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.arc(45, 45, 32, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#fbbf24';
+      ctx.beginPath();
+      ctx.arc(45, 45, 32, -Math.PI / 2, -Math.PI / 2 + pct * Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = '#fef08a';
+      ctx.font = 'bold 13px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(`${(pct * 2.0).toFixed(1)}s`, 45, 50);
+    }
+
+    function updatePlayer(dt) {
+      const p = game.player;
+      if (p.noiseTimer > 0) p.noiseTimer -= dt;
+      if (game.graceTimer > 0) game.graceTimer = Math.max(0, game.graceTimer - dt);
+
+      if (keysDown['ArrowLeft']) p.yaw += 2.35 * dt;
+      if (keysDown['ArrowRight']) p.yaw -= 2.35 * dt;
+
+      if (p.enteringLocker) {
+        p.lockerProgress += dt;
+        drawLockerRing(Math.min(1, p.lockerProgress / 2.0));
+        if (p.lockerProgress >= 2.0) {
+          p.enteringLocker = false;
+          p.inLocker = true;
+          p.lockerProgress = 0;
+          document.getElementById('locker-progress-wrap').classList.add('hidden');
+          if (p.targetLocker) {
+            p.yaw = p.targetLocker.faceYaw;
+            p.pitch = 0;
+          }
+          lockerRig.visible = true;
+          sound.playLockerCreak(false);
+        }
+        syncCamera(dt);
+        return;
+      }
+
+      if (p.inLocker && p.targetLocker) {
+        const base = p.targetLocker.faceYaw;
+        if (keysDown['KeyA'] || keysDown['ArrowLeft']) p.yaw += 1.2 * dt;
+        if (keysDown['KeyD'] || keysDown['ArrowRight']) p.yaw -= 1.2 * dt;
+        const diff = normalizeAngle(p.yaw - base);
+        p.yaw = base + Math.max(-0.45, Math.min(0.45, diff));
+        syncCamera(dt);
+        return;
+      }
+
+      let fwd = 0;
+      let strafe = 0;
+      if (keysDown['KeyW'] || keysDown['ArrowUp']) fwd += 1;
+      if (keysDown['KeyS'] || keysDown['ArrowDown']) fwd -= 1;
+      if (keysDown['KeyA']) strafe -= 1;
+      if (keysDown['KeyD']) strafe += 1;
+
+      const moving = fwd !== 0 || strafe !== 0;
+      if (moving && p.peeking) {
+        p.peeking = false;
+        p.activeCorner = null;
+      }
+
+      const wantsSprint = (keysDown['ShiftLeft'] || keysDown['ShiftRight']) && moving && !p.squatting;
+      if (wantsSprint && !p.exhausted && p.stamina > 0) {
+        p.sprinting = true;
+        p.stamina = Math.max(0, p.stamina - 30 * dt);
+        if (p.stamina === 0) {
+          p.sprinting = false;
+          p.exhausted = true;
+          sound.playGasp();
+          p.noiseTimer = 1.4;
+          p.noiseRadius = 15.0;
+        }
+      } else {
+        p.sprinting = false;
+        p.stamina = Math.min(100, p.stamina + (p.exhausted ? 16 : 24) * dt);
+        if (p.exhausted && p.stamina >= 40) p.exhausted = false;
+      }
+
+      let speed = 4.0;
+      if (p.squatting) speed = 2.2;
+      else if (p.exhausted) speed = 2.4;
+      else if (p.sprinting) speed = 6.5;
+
+      if (moving) {
+        const sinY = Math.sin(p.yaw);
+        const cosY = Math.cos(p.yaw);
+        const dx = -sinY * fwd + cosY * strafe;
+        const dz = -cosY * fwd - sinY * strafe;
+        moveEntity(p, dx, dz, speed * dt, 0.42);
+
+        p.stepTimer += dt * (speed / 2.2);
+        const prev = Math.floor((p.stepTimer - dt * (speed / 2.2)) * 2);
+        const cur = Math.floor(p.stepTimer * 2);
+        if (cur !== prev && !p.squatting) {
+          sound.playFootstep(p.sprinting ? 0.11 : 0.05, 135);
+          if (p.sprinting) {
+            p.noiseTimer = 0.5;
+            p.noiseRadius = 11.0;
+          }
+        }
+      }
+
+      if (game.phase !== 'PLAYING') {
+        syncCamera(dt);
+        return;
+      }
+
+      // Smoothly swing Library doors open when player approaches
+      game.libraryDoorPivots.forEach((ld) => {
+        const dLib = Math.hypot(ld.x - p.x, ld.z - p.z);
+        const targetOpen = dLib < 4.8 ? 1.35 : 0;
+        ld.topPivot.rotation.y += (targetOpen - ld.topPivot.rotation.y) * Math.min(1, dt * 7);
+        ld.botPivot.rotation.y += (-targetOpen - ld.botPivot.rotation.y) * Math.min(1, dt * 7);
+      });
+
+      // Update Lap Checkpoints
+      const cp = game.checkpoints[game.currentStep];
+      if (cp && !cp.done) {
+        if (Math.hypot(cp.x - p.x, cp.z - p.z) < cp.radius) {
+          cp.done = true;
+          sound.playBeep(680, 0.12);
+          game.currentStep++;
+          updateLapChecklistUI();
+
+          if (game.currentStep === 4) {
+            game.exitUnlocked = true;
+            if (game.duoPartner) {
+              showDuoWhisper(game.duoPartner.name, 'Exit doors at the end of the East Wing are unlocked! Run outside!');
+            }
+          }
+        }
+      }
+
+      // Check if Player Reached the Unlocked Main Exit Doors
+      if (game.exitUnlocked && p.z >= 14.6 * CELL && p.x >= 19.6 * CELL && p.x <= 22.4 * CELL) {
+        startExitDoorAnimation();
+        return;
+      }
+
+      syncCamera(dt);
+    }
+
+    function syncCamera(dt) {
+      const p = game.player;
+      const targetY = p.inLocker ? 1.55 : p.squatting ? 0.98 : 1.68;
+      p.eyeHeight += (targetY - p.eyeHeight) * Math.min(1, dt * 12);
+
+      let targetPeekX = 0;
+      let targetPeekZ = 0;
+      let targetRoll = 0;
+      if (p.peeking && p.activeCorner) {
+        targetPeekX = p.activeCorner.offX;
+        targetPeekZ = p.activeCorner.offZ;
+        targetRoll = p.activeCorner.roll;
+      }
+
+      p.peekOffsetX += (targetPeekX - p.peekOffsetX) * Math.min(1, dt * 11);
+      p.peekOffsetZ += (targetPeekZ - p.peekOffsetZ) * Math.min(1, dt * 11);
+      p.peekRoll += (targetRoll - p.peekRoll) * Math.min(1, dt * 11);
+
+      const bob = !p.inLocker && !p.peeking ? Math.sin(p.stepTimer * Math.PI * 2) * 0.035 : 0;
+
+      let camX = p.x + p.peekOffsetX;
+      let camZ = p.z + p.peekOffsetZ;
+      if (p.inLocker && p.targetLocker) {
+        camX = p.targetLocker.x - Math.sin(p.targetLocker.faceYaw) * 1.35;
+        camZ = p.targetLocker.z - Math.cos(p.targetLocker.faceYaw) * 1.35;
+      }
+
+      camera.position.set(camX, p.eyeHeight + bob, camZ);
+      camera.rotation.order = 'YXZ';
+      camera.rotation.y = p.yaw;
+      camera.rotation.x = p.pitch;
+      camera.rotation.z = p.peekRoll;
+    }
+
+    // ============================================================================
+    // 7. EXIT DOOR SWING-OPEN ANIMATION & LOOP BACK TO SUNNY COURTYARD
+    // ============================================================================
+    function startExitDoorAnimation() {
+      game.phase = 'EXIT_ANIM';
+      game.exitAnimTimer = 0;
+      game.player.inLocker = false;
+      game.player.peeking = false;
+      lockerRig.visible = false;
+
+      scene.background = new THREE.Color(0x7dd3fc);
+      scene.fog = new THREE.FogExp2(0xbae6fd, 0.007);
+      hemiLight.intensity = 1.35;
+      sunLight.intensity = 1.25;
+
+      sound.playVictoryFanfare();
+      const flash = document.getElementById('flash-overlay');
+      flash.style.opacity = '0.75';
+      setTimeout(() => { flash.style.opacity = '0'; }, 320);
+
+      document.getElementById('compass-box').classList.add('hidden');
+      document.getElementById('context-prompt').classList.add('hidden');
+      document.getElementById('staff-shout').classList.add('hidden');
+    }
+
+    function updateExitDoorAnimation(dt) {
+      game.exitAnimTimer += dt;
+      const t = Math.min(1, game.exitAnimTimer / 2.4);
+
+      const openAngle = Math.sin(Math.min(1, t * 1.4) * (Math.PI / 2)) * 1.45;
+      game.exitDoorPivots.forEach((piv) => {
+        piv.leftPivot.rotation.y = openAngle;
+        piv.rightPivot.rotation.y = -openAngle;
+      });
+
+      const p = game.player;
+      p.x += (21.0 * CELL - p.x) * Math.min(1, dt * 5);
+      p.z = (14.6 + t * 3.8) * CELL;
+      p.yaw = Math.PI;
+      p.pitch = 0;
+      camera.position.set(p.x, 1.72 + Math.sin(t * Math.PI * 6) * 0.04, p.z);
+      camera.rotation.order = 'YXZ';
+      camera.rotation.y = p.yaw;
+      camera.rotation.x = 0;
+      camera.rotation.z = 0;
+
+      if (game.exitAnimTimer >= 2.5) {
+        game.lapsCompleted++;
+        document.getElementById('hud-laps-count').textContent = game.lapsCompleted;
+        document.getElementById('menu-laps-count').textContent = game.lapsCompleted;
+        setupOutdoorRouletteRound();
+      }
+    }
+
+    // ============================================================================
+    // 8. DUO PARTNER AI, STAFF AI & CONFRONTATION / ESCAPE SYSTEM
+    // ============================================================================
+    function normalizeAngle(a) {
+      while (a > Math.PI) a -= Math.PI * 2;
+      while (a < -Math.PI) a += Math.PI * 2;
+      return a;
+    }
+
+    function hasLineOfSight(x1, z1, x2, z2) {
+      const dist = Math.hypot(x2 - x1, z2 - z1);
+      const steps = Math.ceil(dist / 0.45);
+      for (let i = 1; i < steps; i++) {
+        const t = i / steps;
+        const c = Math.floor((x1 + (x2 - x1) * t) / CELL);
+        const r = Math.floor((z1 + (z2 - z1) * t) / CELL);
+        if (!isCellPassable(c, r, true, true)) return false;
+      }
+      return true;
+    }
+
+    function updateDuoPartner(dt) {
+      const bot = game.duoPartner;
+      if (!bot) return;
+      if (bot.whisperCooldown > 0) bot.whisperCooldown -= dt;
+
+      const p = game.player;
+      let nearest = null;
+      let nearestD = Infinity;
+      game.enemies.forEach((e) => {
+        const d = Math.hypot(e.x - bot.x, e.z - bot.z);
+        if (d < nearestD) {
+          nearestD = d;
+          nearest = e;
+        }
+      });
+
+      if (nearest && nearestD < 12.5 && bot.whisperCooldown <= 0) {
+        bot.whisperCooldown = 7.0;
+        const tips = [
+          `Watch out! The ${nearest.label} is coming down the hall!`,
+          'Flashlight beam nearby — crouch or duck into a locker alcove!',
+          'Stay sharp, footsteps echoing right around the corner!'
+        ];
+        showDuoWhisper(bot.name, tips[Math.floor(Math.random() * tips.length)]);
+      }
+
+      if (p.inLocker) {
+        bot.char3D.root.visible = false;
+        bot.inLocker = true;
+        return;
+      } else if (bot.inLocker) {
+        bot.inLocker = false;
+        bot.char3D.root.visible = true;
+        bot.x = p.x;
+        bot.z = p.z;
+      }
+
+      const dx = p.x - bot.x;
+      const dz = p.z - bot.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > 1.75) {
+        const spd = p.squatting ? 2.4 : dist > 5.0 ? 5.6 : 4.1;
+        moveEntity(bot, dx, dz, spd * dt, 0.35);
+        bot.walkPhase += dt * 9;
+        bot.char3D.root.rotation.y = Math.atan2(dx, dz);
+      } else {
+        bot.walkPhase = 0;
+      }
+      bot.char3D.setPose(p.squatting, bot.walkPhase);
+      bot.char3D.root.position.set(bot.x, 0, bot.z);
+    }
+
+    function updateEnemies(dt) {
+      const p = game.player;
+
+      game.enemies.forEach((enemy) => {
+        if (enemy.lockerCooldown > 0) enemy.lockerCooldown -= dt;
+
+        // 1. Line-of-sight cone check (ignored during post-excuse/dodge grace period)
+        let seesPlayer = false;
+        if (!p.inLocker && game.graceTimer <= 0) {
+          const dx = p.x - enemy.x;
+          const dz = p.z - enemy.z;
+          const dist = Math.hypot(dx, dz);
+          const maxR = p.squatting ? enemy.visionRange * 0.72 : enemy.visionRange;
+          if (dist < maxR) {
+            const angleToP = Math.atan2(dz, dx);
+            const diff = Math.abs(normalizeAngle(angleToP - enemy.yaw));
+            if (diff <= enemy.visionCone && hasLineOfSight(enemy.x, enemy.z, p.x, p.z)) {
+              seesPlayer = true;
+            }
+          }
+        }
+
+        // 2. Sound investigation (sprint footsteps or lung-burn gasp)
+        const distToP = Math.hypot(p.x - enemy.x, p.z - enemy.z);
+        if (!p.inLocker && game.graceTimer <= 0 && p.noiseTimer > 0 && distToP < p.noiseRadius) {
+          if (enemy.state !== 'CHASE') {
+            enemy.state = 'INVESTIGATE';
+            enemy.targetX = p.x;
+            enemy.targetZ = p.z;
+            enemy.stateTimer = 4.0;
+          }
+        }
+
+        // 3. Active Chase Behavior
+        if (seesPlayer) {
+          if (enemy.state !== 'CHASE') {
+            sound.playChaseStinger();
+            showStaffShout(enemy.label, enemy.shout);
+          }
+          enemy.state = 'CHASE';
+          enemy.targetX = p.x;
+          enemy.targetZ = p.z;
+          enemy.stateTimer = 4.5;
+
+          if (distToP < 1.35) {
+            handleStaffCatch(enemy, `The ${enemy.label} caught you in the hallway!`);
+            return;
+          }
+        }
+
+        // 4. Locker Search Roll (Teacher 25%, Counselor 50%, Principal 75%)
+        if (p.inLocker && p.targetLocker && game.graceTimer <= 0 && enemy.lockerCooldown <= 0) {
+          const dLock = Math.hypot(p.targetLocker.x - enemy.x, p.targetLocker.z - enemy.z);
+          if (dLock < 4.4 && hasLineOfSight(enemy.x, enemy.z, p.targetLocker.x, p.targetLocker.z)) {
+            enemy.lockerCooldown = 6.5;
+            if (Math.random() < enemy.searchChance) {
+              p.inLocker = false;
+              p.targetLocker = null;
+              lockerRig.visible = false;
+              const flash = document.getElementById('flash-overlay');
+              flash.style.opacity = '0.9';
+              setTimeout(() => { flash.style.opacity = '0'; }, 320);
+
+              sound.playDoorSlam();
+              sound.playChaseStinger();
+              const pct = Math.round(enemy.searchChance * 100);
+              handleStaffCatch(
+                enemy,
+                `The ${enemy.label} checked your locker (${pct}% search chance) and yanked the door open!`
+              );
+              return;
+            } else {
+              showStaffShout(enemy.label, 'Hmm, nobody inside this locker...');
+            }
+          }
+        }
+
+        // 5. Navigation & Waypoint / Chase Movement
+        let goalX = enemy.targetX;
+        let goalZ = enemy.targetZ;
+        let speed = enemy.patrolSpeed;
+
+        if (enemy.state === 'PATROL') {
+          const wp = enemy.waypoints[enemy.wpIndex];
+          goalX = (wp.c + 0.5) * CELL;
+          goalZ = (wp.r + 0.5) * CELL;
+          if (Math.hypot(goalX - enemy.x, goalZ - enemy.z) < 0.85) {
+            enemy.wpIndex = (enemy.wpIndex + 1) % enemy.waypoints.length;
+          }
+        } else {
+          speed = enemy.state === 'CHASE' ? enemy.chaseSpeed : enemy.patrolSpeed * 1.25;
+          enemy.stateTimer -= dt;
+          if (Math.hypot(goalX - enemy.x, goalZ - enemy.z) < 0.9 || enemy.stateTimer <= 0) {
+            enemy.state = 'PATROL';
+          }
+        }
+
+        const dirX = goalX - enemy.x;
+        const dirZ = goalZ - enemy.z;
+        const len = Math.hypot(dirX, dirZ);
+        if (len > 0.05) {
+          const desiredYaw = Math.atan2(dirZ, dirX);
+          enemy.yaw += normalizeAngle(desiredYaw - enemy.yaw) * Math.min(1, dt * 7.0);
+          moveEntity(enemy, dirX, dirZ, speed * dt, 0.40);
+
+          enemy.walkPhase += dt * (speed * 2.4);
+          enemy.char3D.setPose(false, enemy.walkPhase);
+        }
+
+        // Sync 3D character mesh, alert badge & flashlight
+        enemy.char3D.root.position.set(enemy.x, 0, enemy.z);
+        enemy.char3D.root.rotation.y = Math.atan2(Math.cos(enemy.yaw), Math.sin(enemy.yaw));
+
+        enemy.alertBubble.visible = enemy.state !== 'PATROL';
+        if (enemy.alertBubble.visible) {
+          enemy.alertBubble.position.set(enemy.x, 2.38, enemy.z);
+          updateBubbleSprite(
+            enemy.alertBubble,
+            enemy.label,
+            enemy.state === 'CHASE' ? 'CHASING!' : 'SEARCHING?',
+            enemy.state === 'CHASE' ? '#ef4444' : '#fbbf24',
+            '#ffffff'
+          );
+        }
+
+        enemy.spot.position.set(enemy.x, 1.5, enemy.z);
+        enemy.spot.color.setHex(enemy.state === 'CHASE' ? 0xf87171 : 0xfef08a);
+        enemy.target.position.set(
+          enemy.x + Math.cos(enemy.yaw) * 4.5,
+          0.6,
+          enemy.z + Math.sin(enemy.yaw) * 4.5
+        );
+      });
+    }
+
+    function handleStaffCatch(enemy, failReason) {
+      if (!game.excuseUsed) {
+        triggerConfrontation(enemy, failReason, false);
+      } else if (!game.dodgeUsed) {
+        triggerConfrontation(enemy, failReason, true);
+      } else {
+        triggerCaught(failReason);
+      }
+    }
+
+    function triggerConfrontation(enemy, failReason, dodgeOnly = false) {
+      game.phase = 'CONFRONTATION';
+      if (document.pointerLockElement) document.exitPointerLock();
+
+      const p = game.player;
+      p.enteringLocker = false;
+      p.inLocker = false;
+      p.peeking = false;
+      p.squatting = false;
+      lockerRig.visible = false;
+      document.getElementById('locker-progress-wrap').classList.add('hidden');
+      document.getElementById('context-prompt').classList.add('hidden');
+      document.getElementById('staff-shout').classList.add('hidden');
+
+      // Position staff directly in front of the player's camera for dramatic dialogue
+      const frontX = p.x - Math.sin(p.yaw) * 1.85;
+      const frontZ = p.z - Math.cos(p.yaw) * 1.85;
+      if (canOccupy(frontX, frontZ, 0.35)) {
+        enemy.x = frontX;
+        enemy.z = frontZ;
+      }
+      enemy.yaw = Math.atan2(p.z - enemy.z, p.x - enemy.x);
+      enemy.char3D.setPose(false, 0);
+      enemy.char3D.root.position.set(enemy.x, 0, enemy.z);
+      enemy.char3D.root.rotation.y = Math.atan2(p.x - enemy.x, p.z - enemy.z);
+      enemy.alertBubble.visible = true;
+      updateBubbleSprite(enemy.alertBubble, enemy.label, 'HEY!!', '#ef4444', '#fef08a');
+
+      p.pitch = 0.04;
+      syncCamera(0.1);
+
+      // Staff difficulty modifier (kept generous so Principal still has high escape odds!)
+      const mod = enemy.type === 'teacher' ? 0.06 : enemy.type === 'principal' ? -0.07 : 0.0;
+
+      const goods = EXCUSE_POOL.filter((e) => e.tier === 'GOOD');
+      const okays = EXCUSE_POOL.filter((e) => e.tier === 'OKAY');
+      const bads = EXCUSE_POOL.filter((e) => e.tier === 'BAD');
+
+      const picked = [
+        goods[Math.floor(Math.random() * goods.length)],
+        okays[Math.floor(Math.random() * okays.length)],
+        bads[Math.floor(Math.random() * bads.length)]
+      ].sort(() => Math.random() - 0.5);
+
+      const choices = picked.map((item) => {
+        const finalProb = Math.min(0.96, Math.max(0.25, item.baseChance + mod));
+        return { ...item, finalProb };
+      });
+
+      const dodgeChance = enemy.type === 'principal' ? 0.45 : enemy.type === 'counselor' ? 0.55 : 0.65;
+
+      game.confrontation = {
+        enemy,
+        failReason,
+        choices,
+        dodgeOnly,
+        dodgeChance,
+        resolved: false,
+        succeeded: false
+      };
+
+      document.getElementById('confront-staff-badge').textContent = `${enemy.label} STOPPED YOU!`;
+      document.getElementById('confront-dialogue-text').textContent = `"HAY WHAT ARE YOU DOING?!"`;
+
+      const choicesEl = document.getElementById('confront-choices');
+      choicesEl.innerHTML = '';
+      const resBox = document.getElementById('confront-result-box');
+      resBox.classList.add('hidden');
+
+      if (!dodgeOnly) {
+        choices.forEach((ch, idx) => {
+          const pct = Math.round(ch.finalProb * 100);
+          const color = pct >= 70 ? '#4ade80' : pct >= 50 ? '#fbbf24' : '#fb923c';
+          const btn = document.createElement('button');
+          btn.className = 'pixel-btn';
+          btn.style.cssText = 'text-align:left; font-size:10px; line-height:1.45; display:flex; justify-content:space-between; align-items:center; gap:10px;';
+          btn.innerHTML = `
+            <span>[${idx + 1}] "${ch.text}"</span>
+            <span style="color:${color}; white-space:nowrap;">${pct}% ODDS</span>
+          `;
+          btn.addEventListener('click', () => {
+            sound.unlock();
+            releaseUIFocus();
+            resolveExcuseChoice(idx);
+          });
+          choicesEl.appendChild(btn);
+        });
+      } else {
+        // Excuse already used once this game — offer 1-time quick Duck & Bolt reflex roll!
+        const pct = Math.round(dodgeChance * 100);
+        const btn = document.createElement('button');
+        btn.className = 'pixel-btn';
+        btn.style.cssText = 'text-align:left; font-size:10px; line-height:1.45; display:flex; justify-content:space-between; align-items:center; gap:10px; border-color:#38bdf8;';
+        btn.innerHTML = `
+          <span>[1 / SPACE] DUCK PAST &amp; SPRINT AWAY! (EXCUSE USED)</span>
+          <span style="color:#38bdf8; white-space:nowrap;">${pct}% ODDS</span>
+        `;
+        btn.addEventListener('click', () => {
+          sound.unlock();
+          releaseUIFocus();
+          resolveDodgeAttempt();
+        });
+        choicesEl.appendChild(btn);
+      }
+
+      document.getElementById('confrontation-screen').classList.remove('hidden');
+    }
+
+    function resolveExcuseChoice(idx) {
+      const conf = game.confrontation;
+      if (!conf || conf.resolved || conf.dodgeOnly) return;
+
+      const choice = conf.choices[idx];
+      if (!choice) return;
+
+      conf.resolved = true;
+      game.excuseUsed = true;
+      updateExcuseBadgeUI();
+
+      const roll = Math.random();
+      const success = roll < choice.finalProb;
+      conf.succeeded = success;
+
+      const resBox = document.getElementById('confront-result-box');
+      const resText = document.getElementById('confront-result-text');
+      const contBtn = document.getElementById('confront-continue-btn');
+
+      document.querySelectorAll('#confront-choices button').forEach((b, i) => {
+        b.disabled = true;
+        b.style.opacity = i === idx ? '1' : '0.45';
+      });
+
+      if (success) {
+        sound.playVictoryFanfare();
+        resBox.style.borderColor = '#34d399';
+        const reply =
+          conf.enemy.type === 'principal'
+            ? `"Hmph... I'm watching you. Get straight there — NO RUNNING!"`
+            : `"Alright, hurry along before the bell rings!"`;
+        resText.innerHTML = `<span style="color:#34d399; font-weight:bold;">EXCUSE WORKED!</span><br/>${conf.enemy.label}: ${reply}`;
+        contBtn.textContent = 'RUN! (4.5s HEAD START)';
+        contBtn.className = 'pixel-btn play-btn';
+      } else {
+        sound.playChaseStinger();
+        resBox.style.borderColor = '#f87171';
+        resText.innerHTML = `<span style="color:#f87171; font-weight:bold;">EXCUSE FAILED!</span><br/>${conf.enemy.label}: "Nice try — you're coming with me!"`;
+        if (!game.dodgeUsed) {
+          const dPct = Math.round(conf.dodgeChance * 100);
+          contBtn.textContent = `TRY TO DUCK PAST! (${dPct}% CHANCE) [SPACE]`;
+          contBtn.className = 'pixel-btn';
+          contBtn.style.borderColor = '#38bdf8';
+        } else {
+          contBtn.textContent = 'GO TO DETENTION';
+          contBtn.className = 'pixel-btn quit-btn';
+        }
+      }
+
+      resBox.classList.remove('hidden');
+    }
+
+    function resolveDodgeAttempt() {
+      const conf = game.confrontation;
+      if (!conf || conf.resolved) return;
+
+      conf.resolved = true;
+      game.dodgeUsed = true;
+
+      const success = Math.random() < conf.dodgeChance;
+      conf.succeeded = success;
+
+      const resBox = document.getElementById('confront-result-box');
+      const resText = document.getElementById('confront-result-text');
+      const contBtn = document.getElementById('confront-continue-btn');
+
+      document.querySelectorAll('#confront-choices button').forEach((b) => {
+        b.disabled = true;
+      });
+
+      if (success) {
+        sound.playVictoryFanfare();
+        resBox.style.borderColor = '#38bdf8';
+        resText.innerHTML = `<span style="color:#38bdf8; font-weight:bold;">BROKE FREE!</span><br/>You ducked right under the ${conf.enemy.label}'s arm!`;
+        contBtn.textContent = 'SPRINT AWAY! (4.5s HEAD START)';
+        contBtn.className = 'pixel-btn play-btn';
+      } else {
+        sound.playChaseStinger();
+        resBox.style.borderColor = '#f87171';
+        resText.innerHTML = `<span style="color:#f87171; font-weight:bold;">BLOCKED!</span><br/>The ${conf.enemy.label} stepped in front of the hallway!`;
+        contBtn.textContent = 'GO TO DETENTION';
+        contBtn.className = 'pixel-btn quit-btn';
+      }
+
+      resBox.classList.remove('hidden');
+    }
+
+    function finishConfrontationContinue() {
+      const conf = game.confrontation;
+      if (!conf) return;
+
+      // If excuse failed and player still has their 1-time Duck & Bolt dodge left, roll it now!
+      if (conf.resolved && !conf.succeeded && !conf.dodgeOnly && !game.dodgeUsed) {
+        conf.dodgeOnly = true;
+        conf.resolved = false;
+        resolveDodgeAttempt();
+        return;
+      }
+
+      document.getElementById('confrontation-screen').classList.add('hidden');
+      game.confrontation = null;
+
+      if (conf.succeeded) {
+        // Grant 4.5s escape grace period and reset all staff to PATROL
+        game.graceTimer = 4.5;
+        game.player.stamina = Math.max(game.player.stamina, 75);
+        game.player.exhausted = false;
+        game.enemies.forEach((e) => {
+          e.state = 'PATROL';
+          e.lockerCooldown = 6.0;
+          e.alertBubble.visible = false;
+        });
+        game.phase = 'PLAYING';
+      } else {
+        triggerCaught(conf.failReason);
+      }
+    }
+
+    function triggerCaught(reasonText) {
+      game.phase = 'CAUGHT';
+      if (document.pointerLockElement) document.exitPointerLock();
+      document.getElementById('confrontation-screen').classList.add('hidden');
+      document.getElementById('locker-progress-wrap').classList.add('hidden');
+      document.getElementById('caught-subtitle').textContent = reasonText;
+      document.getElementById('caught-stats').textContent =
+        `Laps Completed: ${game.lapsCompleted}  •  Peak Heart Rate: ${game.player.peakBpm} BPM`;
+      document.getElementById('caught-screen').classList.remove('hidden');
+    }
+
+    // ============================================================================
+    // 9. LIVE ECG HEART RATE MONITOR, COMPASS & MAIN LOOP
+    // ============================================================================
+    const ecgCanvas = document.getElementById('ecgCanvas');
+    const ecgCtx = ecgCanvas.getContext('2d');
+    const ecgHistory = new Array(62).fill(21);
+
+    function updateECGAndVitals(dt) {
+      const p = game.player;
+      let targetBpm = game.phase === 'PLAYING' ? 84 : 76;
+      if (p.sprinting) targetBpm += 18;
+      if (p.exhausted) targetBpm += 22;
+
+      game.enemies.forEach((e) => {
+        const d = Math.hypot(e.x - p.x, e.z - p.z);
+        if (e.state === 'CHASE') {
+          targetBpm = Math.max(targetBpm, 172);
+        } else if (d < 13.5) {
+          targetBpm = Math.max(targetBpm, 90 + ((13.5 - d) / 13.5) * 65);
+        }
+      });
+
+      p.bpm += (targetBpm - p.bpm) * Math.min(1, dt * 3.5);
+      const rounded = Math.round(p.bpm);
+      if (rounded > p.peakBpm) p.peakBpm = rounded;
+
+      sound.heartbeatPhase += dt / (60 / p.bpm);
+      if (sound.heartbeatPhase >= 1) {
+        sound.heartbeatPhase -= 1;
+        if (game.phase === 'PLAYING') sound.playHeartbeat(p.bpm);
+      }
+
+      const pulse = Math.max(0, Math.sin(sound.heartbeatPhase * Math.PI));
+      const vignette = document.getElementById('heartbeat-vignette');
+      const danger = p.bpm > 118;
+      vignette.style.boxShadow = danger
+        ? `inset 0 0 ${75 + pulse * 30}px rgba(185, 28, 28, ${0.28 + pulse * 0.25})`
+        : 'inset 0 0 48px rgba(0, 0, 0, 0.28)';
+
+      let y = 21;
+      const ph = sound.heartbeatPhase;
+      if (ph < 0.08) y = 21 - Math.sin((ph / 0.08) * Math.PI) * 4;
+      else if (ph >= 0.12 && ph < 0.18) y = 21 + 5;
+      else if (ph >= 0.18 && ph < 0.25) y = 21 - 16;
+      else if (ph >= 0.25 && ph < 0.32) y = 21 + 8;
+      else if (ph >= 0.40 && ph < 0.54) y = 21 - Math.sin(((ph - 0.4) / 0.14) * Math.PI) * 5;
+
+      ecgHistory.push(y);
+      ecgHistory.shift();
+
+      ecgCtx.fillStyle = '#070b12';
+      ecgCtx.fillRect(0, 0, ecgCanvas.width, ecgCanvas.height);
+      ecgCtx.strokeStyle = 'rgba(51, 65, 85, 0.55)';
+      ecgCtx.lineWidth = 1;
+      for (let gx = 0; gx < ecgCanvas.width; gx += 16) {
+        ecgCtx.beginPath();
+        ecgCtx.moveTo(gx, 0);
+        ecgCtx.lineTo(gx, ecgCanvas.height);
+        ecgCtx.stroke();
+      }
+
+      ecgCtx.strokeStyle = danger ? '#ef4444' : '#10b981';
+      ecgCtx.lineWidth = 2;
+      ecgCtx.beginPath();
+      for (let i = 0; i < ecgHistory.length; i++) {
+        if (i === 0) ecgCtx.moveTo(i * 2, ecgHistory[i]);
+        else ecgCtx.lineTo(i * 2, ecgHistory[i]);
+      }
+      ecgCtx.stroke();
+
+      document.getElementById('bpm-value').textContent = `${rounded} BPM`;
+      document.getElementById('bpm-value').style.color = danger ? '#f87171' : '#34d399';
+      const icon = document.getElementById('heart-icon');
+      icon.style.transform = `scale(${1 + pulse * 0.25})`;
+      icon.style.color = danger ? '#ef4444' : '#10b981';
+
+      const status = document.getElementById('heart-status');
+      if (game.graceTimer > 0) {
+        status.textContent = `HEAD START (${game.graceTimer.toFixed(1)}s)`;
+        status.style.color = '#38bdf8';
+      } else if (p.bpm >= 150) {
+        status.textContent = 'STAFF CHASING!';
+        status.style.color = '#fca5a5';
+      } else if (p.bpm >= 115) {
+        status.textContent = 'STAFF NEARBY';
+        status.style.color = '#fde047';
+      } else {
+        status.textContent = game.phase === 'PLAYING' ? 'COAST CLEAR' : 'SUNNY COURTYARD';
+        status.style.color = '#cbd5e1';
+      }
+    }
+
+    function updateLapChecklistUI() {
+      document.querySelectorAll('#lap-checklist .lap-pill').forEach((pill, idx) => {
+        pill.classList.remove('done', 'current');
+        if (idx < game.currentStep) pill.classList.add('done');
+        else if (idx === game.currentStep) pill.classList.add('current');
+      });
+    }
+
+    function updateHUD() {
+      const p = game.player;
+      document.getElementById('hud-mode-badge').textContent =
+        game.phase === 'ROULETTE'
+          ? 'OUTSIDE CIRCLE'
+          : game.resolvedMode === 'DUOS' && game.duoPartner
+          ? `DUOS (+${game.duoPartner.name.toUpperCase()})`
+          : 'SOLO LAP';
+
+      const fill = document.getElementById('stamina-fill');
+      fill.style.width = `${p.stamina}%`;
+      if (p.exhausted) {
+        fill.classList.add('exhausted');
+        document.getElementById('stamina-status').textContent = 'OUT OF BREATH!';
+        document.getElementById('stamina-status').style.color = '#f87171';
+      } else {
+        fill.classList.remove('exhausted');
+        document.getElementById('stamina-status').textContent = p.sprinting ? 'SPRINTING' : 'READY';
+        document.getElementById('stamina-status').style.color = '#38bdf8';
+      }
+
+      const stance = document.getElementById('stance-indicator');
+      if (p.inLocker) stance.innerHTML = 'STANCE: <strong style="color:#fbbf24;">INSIDE LOCKER</strong>';
+      else if (p.peeking) stance.innerHTML = 'STANCE: <strong style="color:#38bdf8;">PEEKING CORNER</strong>';
+      else if (p.squatting) stance.innerHTML = 'STANCE: <strong style="color:#4ade80;">SQUATTING</strong>';
+      else stance.innerHTML = 'STANCE: <strong style="color:#ffffff;">STANDING</strong>';
+
+      if (game.phase === 'PLAYING') {
+        const nextCp = game.checkpoints[Math.min(game.currentStep, game.checkpoints.length - 1)];
+        document.getElementById('compass-label').textContent = `NEXT: ${nextCp.name}`;
+        const dx = nextCp.x - p.x;
+        const dz = nextCp.z - p.z;
+        const targetYaw = Math.atan2(-dx, -dz);
+        const relAngle = normalizeAngle(p.yaw - targetYaw);
+        document.getElementById('compass-arrow').style.transform = `rotate(${relAngle}rad)`;
+
+        const action = getNearestInteractable();
+        const promptEl = document.getElementById('context-prompt');
+        if (action && !p.enteringLocker) {
+          promptEl.textContent = action.label;
+          promptEl.classList.remove('hidden');
+        } else {
+          promptEl.classList.add('hidden');
+        }
+      } else {
+        document.getElementById('context-prompt').classList.add('hidden');
+      }
+    }
+
+    function returnToStartMenu() {
+      game.phase = 'MENU';
+      if (document.pointerLockElement) document.exitPointerLock();
+      document.getElementById('hud-layer').classList.add('hidden');
+      document.getElementById('confrontation-screen').classList.add('hidden');
+      document.getElementById('caught-screen').classList.add('hidden');
+      document.getElementById('roulette-banner').classList.add('hidden');
+      document.getElementById('locker-progress-wrap').classList.add('hidden');
+      document.getElementById('crosshair').classList.add('hidden');
+      document.getElementById('look-hint').classList.add('hidden');
+      document.getElementById('title-screen').classList.remove('hidden');
+      setupOutdoorRouletteRound();
+    }
+
+    let lastTime = 0;
+
+    function mainLoop(ts) {
+      const dt = Math.min(0.05, (ts - lastTime) / 1000 || 0.016);
+      lastTime = ts;
+      game.time += dt;
+
+      if (game.phase === 'MENU') {
+        camera.position.set(
+          7.0 * CELL + Math.sin(game.time * 0.35) * 2.2,
+          2.3,
+          19.6 * CELL
+        );
+        camera.lookAt(7.0 * CELL, 1.3, 17.2 * CELL);
+        renderer.render(scene, camera);
+      } else if (game.phase === 'ROULETTE') {
+        updatePlayer(dt);
+        updateRoulettePhase(dt);
+        updateECGAndVitals(dt);
+        updateHUD();
+        renderer.render(scene, camera);
+      } else if (game.phase === 'PLAYING') {
+        updatePlayer(dt);
+        updateDuoPartner(dt);
+        updateEnemies(dt);
+        updateECGAndVitals(dt);
+        updateHUD();
+        renderer.render(scene, camera);
+      } else if (game.phase === 'CONFRONTATION') {
+        syncCamera(dt);
+        updateHUD();
+        renderer.render(scene, camera);
+      } else if (game.phase === 'EXIT_ANIM') {
+        updateExitDoorAnimation(dt);
+        renderer.render(scene, camera);
+      }
+
+      requestAnimationFrame(mainLoop);
+    }
+
+    // ============================================================================
+    // 10. UI EVENT BINDINGS, MOUSE / DRAG LOOK & QUIT ANYTIME
+    // ============================================================================
+    function releaseUIFocus() {
+      if (document.activeElement && typeof document.activeElement.blur === 'function') {
+        document.activeElement.blur();
+      }
+    }
+
+    function setRuleMode(rule) {
+      game.ruleMode = rule;
+      document.querySelectorAll('.menu-rule-btn, .hud-rule-btn').forEach((btn) => {
+        btn.classList.toggle('active-mode', btn.dataset.rule === rule);
+      });
+      const desc = document.getElementById('menu-rule-desc');
+      if (rule === 'AUTO') desc.textContent = 'Auto: 1 vs 4 sends you inside alone; 2 vs 3 pairs you with your matching friend!';
+      else if (rule === 'SOLO') desc.textContent = 'Force Solo: Guarantees a 1 vs 4 vote so you run the lap solo.';
+      else desc.textContent = 'Force Duos: Guarantees a 2 vs 3 vote so your matching friend runs with you!';
+    }
+
+    document.querySelectorAll('.menu-rule-btn, .hud-rule-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        sound.unlock();
+        releaseUIFocus();
+        setRuleMode(btn.dataset.rule);
+      });
+    });
+
+    document.getElementById('play-btn').addEventListener('click', () => {
+      sound.unlock();
+      releaseUIFocus();
+      game.excuseUsed = false;
+      document.getElementById('title-screen').classList.add('hidden');
+      document.getElementById('hud-layer').classList.remove('hidden');
+      game.phase = 'ROULETTE';
+      setupOutdoorRouletteRound();
+    });
+
+    document.getElementById('quit-menu-btn').addEventListener('click', () => {
+      releaseUIFocus();
+      returnToStartMenu();
+    });
+    document.getElementById('caught-menu-btn').addEventListener('click', () => {
+      releaseUIFocus();
+      returnToStartMenu();
+    });
+
+    document.getElementById('try-again-btn').addEventListener('click', () => {
+      sound.unlock();
+      releaseUIFocus();
+      game.excuseUsed = false;
+      document.getElementById('caught-screen').classList.add('hidden');
+      game.phase = 'ROULETTE';
+      setupOutdoorRouletteRound();
+    });
+
+    document.getElementById('confront-continue-btn').addEventListener('click', () => {
+      sound.unlock();
+      releaseUIFocus();
+      finishConfrontationContinue();
+    });
+
+    document.getElementById('roulette-pose-btn').addEventListener('click', () => {
+      handleInteractKey();
+      releaseUIFocus();
+    });
+
+    document.getElementById('mute-btn').addEventListener('click', (e) => {
+      sound.unlock();
+      releaseUIFocus();
+      const muted = sound.toggleMute();
+      e.target.textContent = muted ? 'SFX: OFF' : 'SFX: ON';
+    });
+
+    // Mouse Drag Look + Optional Pointer Lock
+    let isDraggingLook = false;
+    let dragMoved = false;
+    let lastMouseX = 0;
+    let lastMouseY = 0;
+
+    renderer.domElement.addEventListener('mousedown', (e) => {
+      sound.unlock();
+      releaseUIFocus();
+      if (game.phase === 'PLAYING' || game.phase === 'ROULETTE') {
+        isDraggingLook = true;
+        dragMoved = false;
+        lastMouseX = e.clientX;
+        lastMouseY = e.clientY;
+      }
+    });
+
+    window.addEventListener('mouseup', () => {
+      if (isDraggingLook && !dragMoved && (game.phase === 'PLAYING' || game.phase === 'ROULETTE')) {
+        if (document.pointerLockElement !== renderer.domElement && renderer.domElement.requestPointerLock) {
+          renderer.domElement.requestPointerLock();
+        }
+      }
+      isDraggingLook = false;
+    });
+
+    document.addEventListener('pointerlockchange', () => {
+      const locked = document.pointerLockElement === renderer.domElement;
+      document.getElementById('look-hint').classList.toggle('hidden', locked || game.phase === 'MENU');
+    });
+
+    document.addEventListener('mousemove', (e) => {
+      if (game.phase !== 'PLAYING' && game.phase !== 'ROULETTE') return;
+      if (document.pointerLockElement === renderer.domElement) {
+        game.player.yaw -= e.movementX * 0.0024;
+        game.player.pitch = Math.max(-0.65, Math.min(0.65, game.player.pitch - e.movementY * 0.002));
+      } else if (isDraggingLook) {
+        const dx = e.clientX - lastMouseX;
+        const dy = e.clientY - lastMouseY;
+        if (Math.hypot(dx, dy) > 2) dragMoved = true;
+        lastMouseX = e.clientX;
+        lastMouseY = e.clientY;
+        game.player.yaw -= dx * 0.0045;
+        game.player.pitch = Math.max(-0.65, Math.min(0.65, game.player.pitch - dy * 0.0035));
+      }
+    });
+
+    // Touch Drag Look on 3D Canvas
+    let touchLookId = null;
+    let lastTouchX = 0;
+    let lastTouchY = 0;
+
+    renderer.domElement.addEventListener('touchstart', (e) => {
+      sound.unlock();
+      if (e.touches.length > 0 && touchLookId === null) {
+        const t = e.touches[0];
+        touchLookId = t.identifier;
+        lastTouchX = t.clientX;
+        lastTouchY = t.clientY;
+      }
+    }, { passive: true });
+
+    renderer.domElement.addEventListener('touchmove', (e) => {
+      if (game.phase !== 'PLAYING' && game.phase !== 'ROULETTE') return;
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        const t = e.changedTouches[i];
+        if (t.identifier === touchLookId) {
+          const dx = t.clientX - lastTouchX;
+          const dy = t.clientY - lastTouchY;
+          lastTouchX = t.clientX;
+          lastTouchY = t.clientY;
+          game.player.yaw -= dx * 0.005;
+          game.player.pitch = Math.max(-0.65, Math.min(0.65, game.player.pitch - dy * 0.004));
+        }
+      }
+    }, { passive: true });
+
+    renderer.domElement.addEventListener('touchend', (e) => {
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        if (e.changedTouches[i].identifier === touchLookId) touchLookId = null;
+      }
+    });
+
+    window.addEventListener('keydown', (e) => {
+      keysDown[e.code] = true;
+
+      if (e.code === 'Escape') {
+        if (game.phase !== 'MENU') returnToStartMenu();
+        return;
+      }
+
+      // Confrontation Dialogue Shortcuts (1 / 2 / 3 to choose excuse, Space / Enter to continue or dodge)
+      if (game.phase === 'CONFRONTATION' && game.confrontation) {
+        if (!game.confrontation.resolved) {
+          if (game.confrontation.dodgeOnly) {
+            if (e.code === 'Digit1' || e.code === 'Numpad1' || e.code === 'Space') {
+              e.preventDefault();
+              sound.unlock();
+              resolveDodgeAttempt();
+            }
+          } else {
+            if (e.code === 'Digit1' || e.code === 'Numpad1') resolveExcuseChoice(0);
+            else if (e.code === 'Digit2' || e.code === 'Numpad2') resolveExcuseChoice(1);
+            else if (e.code === 'Digit3' || e.code === 'Numpad3') resolveExcuseChoice(2);
+          }
+        } else if (e.code === 'Space' || e.code === 'Enter') {
+          e.preventDefault();
+          finishConfrontationContinue();
+        }
+        return;
+      }
+
+      if (e.code === 'KeyC' || e.code === 'ControlLeft' || e.code === 'ControlRight') {
+        sound.unlock();
+        if (game.phase === 'ROULETTE' || (game.phase === 'PLAYING' && !game.player.inLocker)) {
+          game.player.squatting = !game.player.squatting;
+          if (game.phase === 'ROULETTE') updateRouletteUI();
+        }
+      } else if (e.code === 'Space' && game.phase === 'ROULETTE') {
+        e.preventDefault();
+        handleInteractKey();
+      } else if (e.code === 'KeyE') {
+        handleInteractKey();
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      keysDown[e.code] = false;
+    });
+
+    // Touch controls
+    function bindTouchHold(id, code) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        sound.unlock();
+        keysDown[code] = true;
+      });
+      el.addEventListener('touchend', () => {
+        keysDown[code] = false;
+      });
+    }
+    bindTouchHold('btn-touch-left', 'ArrowLeft');
+    bindTouchHold('btn-touch-right', 'ArrowRight');
+    bindTouchHold('btn-touch-fwd', 'KeyW');
+    bindTouchHold('btn-touch-sprint', 'ShiftLeft');
+
+    document.getElementById('btn-touch-squat').addEventListener('click', () => {
+      sound.unlock();
+      releaseUIFocus();
+      if (game.phase === 'ROULETTE' || (game.phase === 'PLAYING' && !game.player.inLocker)) {
+        game.player.squatting = !game.player.squatting;
+        if (game.phase === 'ROULETTE') updateRouletteUI();
+      }
+    });
+
+    document.getElementById('btn-touch-interact').addEventListener('click', () => {
+      handleInteractKey();
+      releaseUIFocus();
+    });
+
+    window.onload = () => {
+      buildSchoolWorld();
+      setupOutdoorRouletteRound();
+      requestAnimationFrame(mainLoop);
+    };
+  </script>
+</body>
+</html>
